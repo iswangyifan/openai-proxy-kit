@@ -33,15 +33,18 @@
 
 图片显示异常时，可下载[图片内嵌的 HTML 教程](docs/team-onboarding.html)，用浏览器直接打开。
 
-先取得 `.deb` 安装包，并在终端进入它实际保存的目录。`./` 表示终端当前目录，并不表示项目目录；仅克隆源码不会得到安装包。请确认 [Releases](https://github.com/iswangyifan/openai-proxy-kit/releases) 已提供附件，否则使用维护者提供的已验收安装包。
+当前正式版为 **0.4.3**。普通用户请从[最新正式版本](https://github.com/iswangyifan/openai-proxy-kit/releases/latest)下载 `.deb` 安装包和 `SHA256SUMS`；该入口后续始终指向最新正式安装包。已有用户使用同一安装命令升级。
+
+在文件实际下载目录打开终端。`./` 表示终端当前目录，并不表示项目目录；仅克隆源码不会得到安装包。
 
 ```bash
-ls -lh ./openai-proxy-kit_0.4.2_amd64.deb &&
-sudo apt install ./openai-proxy-kit_0.4.2_amd64.deb &&
+ls -lh ./openai-proxy-kit_0.4.3_amd64.deb &&
+sha256sum --ignore-missing -c SHA256SUMS &&
+sudo apt install ./openai-proxy-kit_0.4.3_amd64.deb &&
 openai-proxy-kit
 ```
 
-如果安装包由本项目构建生成，请在**项目根目录**执行 `sudo apt install ./dist/openai-proxy-kit_0.4.2_amd64.deb`。也可将命令中的路径替换为安装包的绝对路径。
+如果安装包由本项目构建生成，请在**项目根目录**执行 `sudo apt install ./dist/openai-proxy-kit_0.4.3_amd64.deb`。也可将命令中的路径替换为安装包的绝对路径。
 
 出现“不支持的文件”时，先检查文件是否存在；安装未成功时不会出现 `openai-proxy-kit` 命令。
 
