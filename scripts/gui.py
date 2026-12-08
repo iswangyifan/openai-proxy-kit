@@ -250,14 +250,23 @@ class MainWindow(Adw.ApplicationWindow):
             label('这些网站共用“代理节点”页中的当前节点。保存后只影响新连接，已经打开的页面可能需要重新加载。', 'detail', True)))
         self.website_domains = Gtk.TextView(wrap_mode=Gtk.WrapMode.WORD_CHAR, monospace=True,
                                            top_margin=12, bottom_margin=12, left_margin=12, right_margin=12)
-        self.website_domains.set_tooltip_text('每行一个公开域名，包含其子域；不含协议、路径、IP 或通配符')
+        self.website_domains.set_tooltip_text('每行一个公开域名或网址，自动提取域名；公司内网请填下方直连名单')
         self.website_domains.update_property([Gtk.AccessibleProperty.LABEL], ['自定义代理域名，每行一个'])
         self.website_domains.get_buffer().connect('changed', self._site_edited)
-        page.append(card('自定义域名', 'document-edit-symbolic',
-            label('每行一个，例如 example.com。子域名会一并匹配；不要填写 https://、端口、路径或公司内网域名。', 'detail', True),
+        page.append(card('自定义代理网站', 'document-edit-symbolic',
+            label('这里的网站会通过当前代理节点访问，不用于公司内网。每行一个域名或完整网址；保存时仅保留域名，并匹配其子域。', 'detail', True),
             Gtk.ScrolledWindow(child=self.website_domains, min_content_height=110,
                                hscrollbar_policy=Gtk.PolicyType.NEVER),
             label('设置保存在你的用户目录，更新订阅和升级软件后继续保留。', 'detail', True)))
+        self.website_direct_domains = Gtk.TextView(wrap_mode=Gtk.WrapMode.WORD_CHAR, monospace=True,
+            top_margin=12, bottom_margin=12, left_margin=12, right_margin=12)
+        self.website_direct_domains.update_property([Gtk.AccessibleProperty.LABEL], ['内网直连网站，每行一个域名或网址'])
+        self.website_direct_domains.get_buffer().connect('changed', self._site_edited)
+        page.append(card('内网直连网站（不走代理节点）', 'network-workgroup-symbolic',
+            label('公司内网、VPN 网站填这里。每行一个域名或完整网址；也可填公司主域名以包含其子域。直连名单优先于代理名单。', 'detail', True),
+            Gtk.ScrolledWindow(child=self.website_direct_domains, min_content_height=110,
+                               hscrollbar_policy=Gtk.PolicyType.NEVER),
+            label('直连使用本机系统 DNS，仍需连接公司网络或 VPN。若之前填在上方，请移到这里；保存后重新加载网页。', 'detail', True)))
         self.website_save = button('保存并应用', self.save_sites, 'document-save-symbolic', 'power')
         self.website_check = button('检测已启用网站', self.check_sites, 'network-transmit-symbolic')
         self.sites_message = label('', 'detail', True)
@@ -280,8 +289,9 @@ class MainWindow(Adw.ApplicationWindow):
             for key, control in self.website_switches.items():
                 control.set_active(key in profile['enabled'])
             self.website_domains.get_buffer().set_text('\n'.join(profile['domains']))
+            self.website_direct_domains.get_buffer().set_text('\n'.join(profile['direct_domains']))
             self.site_dirty = False
-            self.sites_message.set_text('可先保存网站设置，完成订阅配置后生效。' if not ENV else '未勾选的预设不会自动添加域名；自定义域名独立生效。开启代理后可检测。')
+            self.sites_message.set_text('可先保存网站设置，完成订阅配置后生效。' if not ENV else '代理网站走当前节点；内网直连使用公司网络或 VPN。')
         except (OSError, ValueError):
             self.sites_message.set_text('网站设置读取失败，请检查私有配置或备份后重试。')
         finally:
@@ -349,9 +359,12 @@ class MainWindow(Adw.ApplicationWindow):
         from websites import normalize
         buffer = self.website_domains.get_buffer()
         domains = buffer.get_text(buffer.get_start_iter(), buffer.get_end_iter(), True)
+        direct_buffer = self.website_direct_domains.get_buffer()
+        direct = direct_buffer.get_text(direct_buffer.get_start_iter(), direct_buffer.get_end_iter(), True)
         try:
             profile = normalize({'enabled': [k for k, c in self.website_switches.items() if c.get_active()],
-                                 'domains': [line for line in domains.splitlines() if line.strip()]})
+                                 'domains': [line for line in domains.splitlines() if line.strip()],
+                                 'direct_domains': [line for line in direct.splitlines() if line.strip()]})
         except ValueError as exc:
             self.sites_message.set_text(str(exc))
             self.toast('请检查域名格式')

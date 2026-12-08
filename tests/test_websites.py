@@ -41,10 +41,54 @@ class WebsiteTests(unittest.TestCase):
     def test_domain_normalization_and_rule_injection_rejection(self):
         self.assertEqual(websites.normalize({'domains': [' EXAMPLE.com. ', 'example.com', '例子.测试']})['domains'],
                          ['example.com', 'xn--fsqu00a.xn--0zwm56d'])
-        for domain in ('http://example.com', 'example.com/path', '*.example.com', 'example.com,REJECT',
+        self.assertEqual(websites.normalize({'domains': ['https://example.com:443/path?q=x']})['domains'],
+                         ['example.com'])
+        for domain in ('ftp://example.com', 'https://user:pass@example.com', 'https://example.com:bad',
+                       'example.com/path', '*.example.com', 'example.com,REJECT',
                        '127.0.0.1', '::1', 'localhost', 'work.local', 'a..com', 'a.com:80', 'com', '-bad.com'):
             with self.subTest(domain=domain), self.assertRaises(ValueError):
                 websites.normalize({'domains': [domain]})
+
+    def test_direct_domains_urls_and_old_profile_compatibility(self):
+        profile = websites.normalize({'domains': ['proxy.example'], 'direct_domains': [
+            'traffic-viewer.corp.example', 'https://logsim.corp.example/runtime/packages',
+            ' WORK.lan. ', 'work.lan']})
+        self.assertEqual(profile['direct_domains'], ['traffic-viewer.corp.example', 'logsim.corp.example', 'work.lan'])
+        self.assertEqual(websites.normalize({'schema': 1, 'domains': ['proxy.example']})['direct_domains'], [])
+        for domains in ([None], ['a.example'] * 129, ['https://a.example\n/path'], ['https://a.example,REJECT/path']):
+            with self.subTest(domains=domains), self.assertRaises(ValueError):
+                websites.normalize({'direct_domains': domains})
+
+    def test_direct_priority_removal_and_system_dns(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            _, value, _ = self.fixture(tmp)
+            old = {'domains': ['work.example'], 'direct_domains': ['work.example']}
+            value = websites.merge_rules(value, old, 'Test')
+            rules = value['rules']
+            self.assertLess(rules.index('DOMAIN-SUFFIX,work.example,DIRECT'),
+                            rules.index('DOMAIN-SUFFIX,work.example,Test'))
+            self.assertEqual(value['dns']['direct-nameserver'], ['system'])
+            self.assertIs(value['dns']['direct-nameserver-follow-policy'], False)
+            changed = websites.merge_rules(value, {'domains': ['work.example']}, 'Test', old)
+            self.assertNotIn('DOMAIN-SUFFIX,work.example,DIRECT', changed['rules'])
+            self.assertIn('DOMAIN-SUFFIX,corp.example,DIRECT', changed['rules'])
+
+    def test_direct_profile_persistence_and_failed_reload_restore(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            env, _, config = self.fixture(tmp)
+            profile = {'direct_domains': ['https://work.example/path']}
+            with patch.object(websites, 'active', return_value=False):
+                websites.apply_profile(env, profile)
+            self.assertEqual(websites.current_profile(env)['direct_domains'], ['work.example'])
+            before = config.read_bytes(), websites.location(env).read_bytes()
+            def reload(_env, path):
+                if 'DOMAIN-SUFFIX,new.example,DIRECT' in path.read_text():
+                    raise RuntimeError('synthetic reload failure')
+            with patch.object(websites, 'active', return_value=True), patch.object(websites, 'assert_owner'), \
+                 patch.object(websites, 'api'), patch.object(websites, 'reload_core', side_effect=reload):
+                with self.assertRaises(RuntimeError):
+                    websites.apply_profile(env, {'direct_domains': ['new.example']})
+            self.assertEqual((config.read_bytes(), websites.location(env).read_bytes()), before)
 
     def test_schema_and_limits(self):
         for value in ([], {'schema': True}, {'enabled': [{}]}, {'enabled': ['unknown']},
@@ -199,7 +243,8 @@ class WebsiteTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             env, value, config = self.fixture(tmp)
             prefs = websites.location(env)
-            websites.private_write(prefs, json.dumps({'enabled': ['github'], 'domains': ['extra.example']}))
+            websites.private_write(prefs, json.dumps({'enabled': ['github'], 'domains': ['extra.example'],
+                                                    'direct_domains': ['corp.example']}))
             sub = Path(tmp) / 'subscription.yaml'
             sub.write_text(yaml.safe_dump({'proxies': value['proxies']}))
             generated = config.parent / 'new.yaml'
@@ -215,6 +260,8 @@ class WebsiteTests(unittest.TestCase):
                 capture_output=True, text=True, timeout=10)
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertIn('DOMAIN-SUFFIX,extra.example,Test', yaml.safe_load(generated.read_text())['rules'])
+            self.assertIn('DOMAIN-SUFFIX,corp.example,DIRECT', yaml.safe_load(generated.read_text())['rules'])
+            self.assertEqual(yaml.safe_load(generated.read_text())['dns']['direct-nameserver'], ['system'])
 
     def test_cli_rejects_concurrent_operation(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -299,13 +346,15 @@ class WebsiteTests(unittest.TestCase):
                         time.sleep(.1)
                 websites.api(env, '/proxies/Test', {'name': 'B'})
                 with patch.object(websites.subprocess, 'run', side_effect=commands):
-                    result = websites.apply_profile(env, {'enabled': ['github', 'youtube'], 'domains': ['extra.example']})
+                    result = websites.apply_profile(env, {'enabled': ['github', 'youtube'], 'domains': ['extra.example'],
+                                                          'direct_domains': ['https://corp.example/packages']})
                 self.assertTrue(result['live'])
                 self.assertEqual(websites.api(env, '/configs')['mode'], 'direct', '网站热重载必须保持 direct')
                 self.assertIsNone(process.poll(), '热重载不能重启核心进程')
                 rules = websites.api(env, '/rules')['rules']
                 self.assertTrue(any(r.get('payload') == 'github.com' and r.get('proxy') == 'Test' for r in rules))
                 self.assertTrue(any(r.get('payload') == 'googlevideo.com' for r in rules))
+                self.assertTrue(any(r.get('payload') == 'corp.example' and r.get('proxy') == 'DIRECT' for r in rules))
                 self.assertEqual(websites.api(env, '/proxies/Test')['now'], 'B')
                 with patch.object(websites.subprocess, 'run', side_effect=commands):
                     websites.apply_profile(env, {'enabled': [], 'domains': []})

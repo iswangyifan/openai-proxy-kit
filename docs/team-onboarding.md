@@ -1,6 +1,6 @@
 # 新用户上手教程：从下载安装到日常使用
 
-适用于 **openai-proxy-kit 0.4.3、Ubuntu 24.04 / GNOME / amd64**。GNOME 是桌面环境，amd64 对应常见 Intel / AMD 64 位电脑。其他系统与桌面暂未验收。
+适用于 **openai-proxy-kit 0.4.4、Ubuntu 24.04 / GNOME / amd64**。GNOME 是桌面环境，amd64 对应常见 Intel / AMD 64 位电脑。其他系统与桌面暂未验收。
 
 第一次使用，请按第 1～6 步完成。已经看到灰色订阅框和“升级内置控制器”按钮的用户，先看[第 7 步](#第-7-步已有配置如何更新或更换订阅)。
 
@@ -26,7 +26,7 @@
 
 打开维护者提供的 [GitHub Releases](https://github.com/iswangyifan/openai-proxy-kit/releases/latest) 下载页面，下载以下两个文件到**同一个文件夹**：
 
-- `openai-proxy-kit_0.4.3_amd64.deb`：软件安装包。
+- `openai-proxy-kit_0.4.4_amd64.deb`：软件安装包。
 - `SHA256SUMS`：与本次安装包配套的校验文件。
 
 如果提供的是更新版本，后续命令中的文件名也要替换成实际版本。
@@ -54,7 +54,7 @@
 3. 在终端执行下面的检查命令：
 
    ```bash
-   ls -lh ./openai-proxy-kit_0.4.3_amd64.deb ./SHA256SUMS
+   ls -lh ./openai-proxy-kit_0.4.4_amd64.deb ./SHA256SUMS
    ```
 
 应该能看到两个文件的文件信息。如果提示“没有那个文件或目录”，先回到文件管理器确认保存位置，不要继续安装。
@@ -74,7 +74,7 @@ sha256sum --check --ignore-missing SHA256SUMS
 ### 2.3 执行安装
 
 ```bash
-sudo apt install ./openai-proxy-kit_0.4.3_amd64.deb
+sudo apt install ./openai-proxy-kit_0.4.4_amd64.deb
 ```
 
 1. 输入当前 Ubuntu 用户的 sudo 密码；输入时终端通常不显示字符，输入完按 Enter。
@@ -84,7 +84,7 @@ sudo apt install ./openai-proxy-kit_0.4.3_amd64.deb
 如果安装包是维护者在源码目录构建的，应在**项目根目录**使用：
 
 ```bash
-sudo apt install ./dist/openai-proxy-kit_0.4.3_amd64.deb
+sudo apt install ./dist/openai-proxy-kit_0.4.4_amd64.deb
 ```
 
 也可以使用安装包的绝对路径；不要把别人的电脑路径原样复制到自己电脑上。
@@ -111,13 +111,13 @@ command -v openai-proxy-kit
 
 日常运行应用、配置订阅、启停代理都**不要使用 sudo**。sudo 只用于安装、升级安装包和卸载。
 
-打开窗口本身不会主动开启代理。左侧有四个入口：
+打开窗口本身不会主动开启代理。左侧有五个入口：
 
 | 页面 | 用途 |
 | --- | --- |
 | 仪表盘 | 看代理是否开启、后台服务、当前节点和应用适配状态。 |
 | 代理节点 | 查看候选节点、切换当前节点、测试延迟。 |
-| 代理网站 | 勾选 GitHub、YouTube，添加自定义域名，保存并检测。 |
+| 代理网站 | 勾选 GitHub、YouTube，区分自定义代理和内网直连名单，保存并检测。 |
 | 实时日志 | 查看配置、服务、启停及诊断结果。 |
 | 工具与设置 | 首次填写订阅、运行诊断、恢复集成及设置窗口行为。 |
 

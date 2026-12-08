@@ -23,7 +23,7 @@
 - **首次配置与旧部署适配**：GUI 输入订阅进行配置；已有安装可切换到内置控制器，复用原有端口与 unit 名。
 - **桌面应用适配**：为选定应用的用户级启动器配置代理环境变量，支持停用和恢复。
 - **链路诊断**：检查服务、端口、代理组、连通性、系统代理与指定进程环境变量。
-- **代理网站**：按需勾选 GitHub、YouTube，添加自定义域名；设置随用户保存，并可检测各预设的公开端点。
+- **代理网站**：按需勾选 GitHub、YouTube，区分自定义代理网站和内网直连网站；支持粘贴完整网址，设置随用户保存，并可检测各预设的公开端点。
 
 [实时日志预览](docs/images/logs.png) · [深色节点页预览](docs/images/nodes-dark.png)
 
@@ -33,18 +33,18 @@
 
 图片显示异常时，可下载[图片内嵌的 HTML 教程](docs/team-onboarding.html)，用浏览器直接打开。
 
-当前正式版为 **0.4.3**。普通用户请从[最新正式版本](https://github.com/iswangyifan/openai-proxy-kit/releases/latest)下载 `.deb` 安装包和 `SHA256SUMS`；该入口后续始终指向最新正式安装包。已有用户使用同一安装命令升级。
+当前正式版为 **0.4.4**。普通用户请从[最新正式版本](https://github.com/iswangyifan/openai-proxy-kit/releases/latest)下载 `.deb` 安装包和 `SHA256SUMS`；该入口后续始终指向最新正式安装包。已有用户使用同一安装命令升级。
 
 在文件实际下载目录打开终端。`./` 表示终端当前目录，并不表示项目目录；仅克隆源码不会得到安装包。
 
 ```bash
-ls -lh ./openai-proxy-kit_0.4.3_amd64.deb &&
+ls -lh ./openai-proxy-kit_0.4.4_amd64.deb &&
 sha256sum --ignore-missing -c SHA256SUMS &&
-sudo apt install ./openai-proxy-kit_0.4.3_amd64.deb &&
+sudo apt install ./openai-proxy-kit_0.4.4_amd64.deb &&
 openai-proxy-kit
 ```
 
-如果安装包由本项目构建生成，请在**项目根目录**执行 `sudo apt install ./dist/openai-proxy-kit_0.4.3_amd64.deb`。也可将命令中的路径替换为安装包的绝对路径。
+如果安装包由本项目构建生成，请在**项目根目录**执行 `sudo apt install ./dist/openai-proxy-kit_0.4.4_amd64.deb`。也可将命令中的路径替换为安装包的绝对路径。
 
 出现“不支持的文件”时，先检查文件是否存在；安装未成功时不会出现 `openai-proxy-kit` 命令。
 

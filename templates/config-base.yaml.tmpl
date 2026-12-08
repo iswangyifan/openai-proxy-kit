@@ -36,6 +36,10 @@ dns:
   nameserver:
     - https://dns.alidns.com/dns-query
     - https://doh.pub/dns-query
+  # 内网/VPN 的直连地址由系统 DNS 解析，不送往公共 DoH。
+  direct-nameserver:
+    - system
+  direct-nameserver-follow-policy: false
 
 sniffer:
   enable: true

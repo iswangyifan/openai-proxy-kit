@@ -191,6 +191,7 @@ def narrow_nodes():
         app.window.show_page('websites')
         app.window.website_switches['github'].set_active(True)
         app.window.website_domains.get_buffer().set_text(' EXTRA.example. ')
+        app.window.website_direct_domains.get_buffer().set_text('https://work.example/runtime/packages\nwork.lan')
         assert app.window.site_dirty
         app.window.website_save.emit('clicked')
         GLib.timeout_add(200, website_saved)
@@ -209,6 +210,7 @@ def website_saved():
         assert profile.stat().st_mode & 0o777 == 0o600
         value = json.loads(profile.read_text())
         assert value['enabled'] == ['github'] and value['domains'] == ['extra.example']
+        assert value['direct_domains'] == ['work.example', 'work.lan']
         assert not app.window.site_dirty
         assert not app.window.website_check.get_sensitive(), '配置订阅前不可检测'
         assert app.window.stack.get_visible_child_name() == 'websites', (
@@ -231,7 +233,7 @@ def website_capture():
         capture('websites.png')
         profile = Path(fixture_home.name) / '.local/share/openai-proxy-kit/website-routing.json'
         before = profile.read_bytes()
-        app.window.website_domains.get_buffer().set_text('https://example.com/path')
+        app.window.website_domains.get_buffer().set_text('https://user:pass@example.com/path')
         app.window.website_save.emit('clicked')
         assert '第 1 行' in app.window.sites_message.get_text()
         assert profile.read_bytes() == before, '无效输入不得覆盖已保存设置'
@@ -311,8 +313,23 @@ def website_detected():
                 quit_app.assert_not_called()
         app.status = active
         app.window.apply_status(active)
-        app.window.show_page('overview')
+        app.window.show_page('websites')
+        scroll = app.window.stack.get_child_by_name('websites').get_content()
+        adjustment = scroll.get_vadjustment()
+        adjustment.set_value(adjustment.get_upper() - adjustment.get_page_size())
         app.window.set_default_size(820, 740)
+        GLib.timeout_add(400, direct_website_capture)
+    except Exception as exc:
+        errors.append(exc)
+        app.quit()
+    return False
+
+
+def direct_website_capture():
+    try:
+        assert app.window.get_width() <= 820, '直连名单不应撑破窄窗口'
+        capture('websites-direct-narrow.png')
+        app.window.show_page('overview')
         GLib.timeout_add(400, compact_overview)
     except Exception as exc:
         errors.append(exc)

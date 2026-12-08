@@ -31,25 +31,28 @@ PRIVATE_RULES = [f'IP-CIDR,{net},DIRECT,no-resolve' for net in
 PRIVATE_RULES += [f'IP-CIDR6,{net},DIRECT,no-resolve' for net in ('::1/128', 'fc00::/7', 'fe80::/10')]
 
 
-def normalize(value):
-    if not isinstance(value, dict) or set(value) - {'schema', 'enabled', 'domains'}:
-        raise ValueError('网站设置格式无效')
-    if type(value.get('schema', 1)) is not int or value.get('schema', 1) != 1:
-        raise ValueError('不支持的网站设置版本')
-    enabled, domains = value.get('enabled', []), value.get('domains', [])
-    if not isinstance(enabled, list) or any(not isinstance(x, str) or x not in PRESETS for x in enabled):
-        raise ValueError('网站预设无效')
+def normalize_domains(domains, direct=False):
+    title = '内网直连' if direct else '自定义代理'
     if not isinstance(domains, list) or len(domains) > 128:
-        raise ValueError('自定义域名最多 128 行')
+        raise ValueError(f'{title}域名最多 128 行')
     cleaned = []
     for index, domain in enumerate(domains, 1):
         try:
             if not isinstance(domain, str):
                 raise ValueError()
-            domain = domain.strip().rstrip('.').encode('idna').decode('ascii').lower()
+            domain = domain.strip()
+            if '://' in domain:
+                url = urllib.parse.urlsplit(domain)
+                if (url.scheme not in ('http', 'https') or not url.hostname or
+                        url.username is not None or url.password is not None or
+                        any(c.isspace() or ord(c) < 32 for c in domain)):
+                    raise ValueError()
+                url.port  # 拒绝非法端口；只保存主机名，不保存路径或查询参数。
+                domain = url.hostname
+            domain = domain.rstrip('.').encode('idna').decode('ascii').lower()
             if (len(domain) > 253 or len(domain.split('.')) < 2 or
                     not all(re.fullmatch(r'[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?', p) for p in domain.split('.')) or
-                    domain.endswith(('.local', '.localhost', '.lan', '.internal')) or
+                    (not direct and domain.endswith(('.local', '.localhost', '.lan', '.internal'))) or
                     domain.rsplit('.', 1)[-1].isdigit()):
                 raise ValueError()
             try:
@@ -59,10 +62,23 @@ def normalize(value):
             else:
                 raise ValueError()
         except (ValueError, UnicodeError):
-            raise ValueError(f'第 {index} 行不是有效的公开域名；请移除协议、端口、路径或通配符') from None
+            raise ValueError(f'{title}第 {index} 行格式无效；请填域名或 http(s) 网址，不支持 IP、通配符和带账号的网址') from None
         if domain not in cleaned:
             cleaned.append(domain)
-    return {'schema': 1, 'enabled': sorted(set(enabled)), 'domains': cleaned}
+    return cleaned
+
+
+def normalize(value):
+    if not isinstance(value, dict) or set(value) - {'schema', 'enabled', 'domains', 'direct_domains'}:
+        raise ValueError('网站设置格式无效')
+    if type(value.get('schema', 1)) is not int or value.get('schema', 1) != 1:
+        raise ValueError('不支持的网站设置版本')
+    enabled = value.get('enabled', [])
+    if not isinstance(enabled, list) or any(not isinstance(x, str) or x not in PRESETS for x in enabled):
+        raise ValueError('网站预设无效')
+    return {'schema': 1, 'enabled': sorted(set(enabled)),
+            'domains': normalize_domains(value.get('domains', [])),
+            'direct_domains': normalize_domains(value.get('direct_domains', []), direct=True)}
 
 
 def location(env):
@@ -111,6 +127,7 @@ def merge_rules(config, profile, group, previous=None):
     remove = {f'DOMAIN-SUFFIX,{d},{group}' for d in managed}
     remove.update(f'DOMAIN-SUFFIX,{d},DIRECT' for d in managed)
     remove.update(f'DOMAIN-SUFFIX,{d},{group}' for d in (previous or {}).get('domains', []))
+    remove.update(f'DOMAIN-SUFFIX,{d},DIRECT' for d in (previous or {}).get('direct_domains', []))
     keep = [r for r in config['rules'] if isinstance(r, str) and r not in remove and
             r not in PRIVATE_RULES and not r.startswith('MATCH,')]
     # 自定义域名独立生效，优先于预设关闭时添加的 DIRECT。
@@ -119,7 +136,13 @@ def merge_rules(config, profile, group, previous=None):
                   for key, domains in PRESETS.items() for domain in domains]
     # kit 管理的域名优先于保留的旧规则；其余流量仍默认直连。
     mandatory = [f'DOMAIN-SUFFIX,{domain},{group}' for domain in OPENAI_DOMAINS]
-    config['rules'] = list(dict.fromkeys(PRIVATE_RULES + mandatory + additions + keep + ['MATCH,DIRECT']))
+    direct = [f'DOMAIN-SUFFIX,{domain},DIRECT' for domain in profile['direct_domains']]
+    config['rules'] = list(dict.fromkeys(PRIVATE_RULES + direct + mandatory + additions + keep + ['MATCH,DIRECT']))
+    # DIRECT 仍会经过核心的解析器；公共 DoH 无法替代公司/VPN 的分域 DNS。
+    # 所有直连目的地交给系统解析，包括尚未填写到直连名单的默认直连网站。
+    dns = config.setdefault('dns', {})
+    dns['direct-nameserver'] = ['system']
+    dns['direct-nameserver-follow-policy'] = False
     return config
 
 
