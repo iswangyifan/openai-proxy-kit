@@ -28,7 +28,7 @@ Google Antigravity 预设默认关闭，覆盖以下域名及其子域。
 | 用途 | 域名 |
 | --- | --- |
 | 官网与应用 | `antigravity.google`、`antigravity.google.com` |
-| Google 登录与资源 | `accounts.google.com`、`oauth2.googleapis.com`、`openidconnect.googleapis.com`、`www.gstatic.com`、`ssl.gstatic.com` |
+| Google 登录、地区核验与资源 | `accounts.google.com`、`policies.google.com`、`oauth2.googleapis.com`、`openidconnect.googleapis.com`、`www.gstatic.com`、`ssl.gstatic.com` |
 | 代码助手 | `cloudcode-pa.googleapis.com`、`daily-cloudcode-pa.googleapis.com`、`businessaicode.googleapis.com`、`clientaicode.googleapis.com`、`aicode.googleapis.com` |
 
 Antigravity 和 YouTube 共用 `accounts.google.com`。只要其中一个开关打开，登录域名就走当前节点。自定义直连规则仍优先。规则按域名匹配，其他应用访问同一域名也会受影响。
@@ -46,13 +46,13 @@ YouTube 预设包含 `youtube.com`、`youtu.be`、`youtube-nocookie.com`、`goog
 | 预设 | 检测目标与判据 |
 | --- | --- |
 | OpenAI / ChatGPT | ChatGPT 的 trace、robots 公开端点，检查 HTTP 状态和响应语义。 |
-| Google Antigravity | `https://accounts.google.com/.well-known/openid-configuration`，检查 HTTP 200 和 JSON 中的 `issuer` 是否为 `https://accounts.google.com`。 |
+| Google Antigravity | `https://policies.google.com/terms?hl=en`，检查 HTTP 200 并解析页面中的 `Country version`，排除被 Google 判为中国、香港、澳门等不支持地区的节点。 |
 | GitHub | `https://api.github.com/meta`，检查 HTTP 200 和预期 JSON 字段。 |
 | YouTube | `https://www.youtube.com/robots.txt`，检查 HTTP 200 和 robots 响应。 |
 
 “公开端点可达”不代表账号登录、Git 操作、完整下载或视频播放都成功。限流、验证码、节点出口与服务状态仍可能影响实际业务。检测不会写入节点选择；检测期间节点或规则变更会要求重新检测。自定义域名不在固定端点检测范围内。
 
-自动故障切换仍由 OpenAI 探测驱动；YouTube 检测失败不会为它单独更换节点。
+启用 Antigravity 后，后台自动故障切换与节点页批量检测会同时要求 OpenAI 公开端点与 Google 地区均通过；YouTube、GitHub 检测失败不会为它们单独更换节点。
 
 ## 应用必须实际使用代理
 

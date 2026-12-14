@@ -86,6 +86,7 @@ def main():
                       'OPENAI_GROUP': os.environ['OPENAI_GROUP'],
                       'STATE_PATH': str(Path(os.environ['INSTALL_HOME']) / 'controller/route-state.json'),
                       'LOG_PATH': str(Path(os.environ['INSTALL_HOME']) / 'controller/route.log'),
+                      'WEBSITE_SETTINGS': str(Path(os.environ['INSTALL_HOME']) / 'website-routing.json'),
                       'CURL_PATH': '/usr/bin/curl'}
             private_write(args.path, '# openai-proxy-kit managed EnvironmentFile\n' +
                           ''.join(k + '=' + json.dumps(v, ensure_ascii=False) + '\n' for k, v in values.items()))

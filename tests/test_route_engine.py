@@ -11,7 +11,7 @@ from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'scripts'))
-from route_engine import Api, CurlProbe, Engine, JsonLog, load_ledger
+from route_engine import Api, CurlProbe, Engine, GoogleRegionProbe, JsonLog, load_ledger
 from route_model import Evidence, Ledger, RouteChanged, ordered_nodes, write_probe_map
 
 
@@ -328,6 +328,57 @@ class RouteTests(unittest.TestCase):
             return subprocess.CompletedProcess(args, 0, '200', '')
         with patch('route_engine.subprocess.run', side_effect=challenge):
             self.assertFalse(CurlProbe()('http://127.0.0.1:1').ok)
+
+    def region(self, countries, enabled=True):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        settings = Path(tmp.name) / 'website-routing.json'
+        settings.write_text(json.dumps({'enabled': ['antigravity'] if enabled else []}))
+        probe = GoogleRegionProbe(settings=settings)
+        calls = []
+        probe.country = lambda proxy: (calls.append(proxy), countries.get(proxy))[1]
+        return probe, calls
+
+    def test_google_blocked_region_fails_candidate_even_if_openai_ok(self):
+        engine, api, clock, _ = self.engine()
+        engine.region, calls = self.region({'http://127.0.0.1:17901': 'China',
+                                            'http://127.0.0.1:17902': 'Japan',
+                                            'http://127.0.0.1:7890': 'Japan'})
+        engine.recover('A', api.pool)
+        self.assertEqual(api.now, 'C')
+        self.assertGreater(engine.ledger.node('B')['until'], clock.now)
+        # 按节点缓存，重复核对不重复下载。
+        self.assertEqual(calls.count('http://127.0.0.1:17901'), 1)
+
+    def test_blocked_current_node_triggers_recovery(self):
+        engine, api, clock, _ = self.engine()
+        engine.next_scan = 99999
+        engine.region, _ = self.region({'http://127.0.0.1:7890': None})
+        engine.region.country = lambda proxy: ('China' if (proxy.endswith(':7890') and api.now == 'A') or proxy.endswith('17901') else 'Singapore')
+        for _ in range(3):
+            engine.step(); clock.now += 20
+        self.assertEqual(api.now, 'C')
+
+    def test_region_check_skipped_when_antigravity_disabled(self):
+        engine, api, _, _ = self.engine()
+        engine.region, calls = self.region({}, enabled=False)
+        self.assertTrue(engine.check('http://127.0.0.1:7890', 'A').ok)
+        self.assertEqual(calls, [])
+
+    def test_unknown_region_is_not_cached(self):
+        probe, calls = self.region({})
+        self.assertFalse(probe('http://127.0.0.1:1', 'A').ok)
+        self.assertFalse(probe('http://127.0.0.1:1', 'A').ok)
+        self.assertEqual(len(calls), 2)
+
+    def test_country_parser_reads_google_terms_page(self):
+        def run(args, **kwargs):
+            Path(args[args.index('--output') + 1]).write_bytes(
+                b'<p><a href="#">Country version:</a> Hong Kong</p>')
+            return subprocess.CompletedProcess(args, 0, '200', '')
+        with patch('route_engine.subprocess.run', side_effect=run):
+            self.assertEqual(GoogleRegionProbe().country('http://127.0.0.1:1'), 'Hong Kong')
+            self.assertFalse(GoogleRegionProbe()('http://127.0.0.1:1', 'A').ok)
 
     def test_node_urls_and_api_key_are_redacted(self):
         lines = []

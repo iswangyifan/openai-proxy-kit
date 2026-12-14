@@ -1,8 +1,8 @@
 # 新用户上手教程：从下载安装到日常使用
 
-适用于 **openai-proxy-kit 0.4.5、Ubuntu 24.04 / GNOME / amd64**。GNOME 是桌面环境，amd64 对应常见 Intel / AMD 64 位电脑。其他系统与桌面暂未验收。
+适用于 **openai-proxy-kit 0.4.6、Ubuntu 24.04 / GNOME / amd64**。GNOME 是桌面环境，amd64 对应常见 Intel / AMD 64 位电脑。其他系统与桌面暂未验收。
 
-本文以正式版 0.4.5 为例。截图中的 Google Antigravity 开关与分流预设自 0.4.5 起随正式版提供。
+本文以正式版 0.4.6 为例。截图中的 Google Antigravity 开关与分流预设自 0.4.5 起提供，0.4.6 起新增 Google 地区校验与节点联动筛选。
 
 第一次使用，请按第 1～6 步完成。已经看到灰色订阅框和“升级内置控制器”按钮的用户，先看[第 7 步](#第-7-步已有配置如何更新或更换订阅)。
 
@@ -28,7 +28,7 @@
 
 打开维护者提供的 [GitHub Releases](https://github.com/iswangyifan/openai-proxy-kit/releases/latest) 下载页面，下载以下两个文件到**同一个文件夹**：
 
-- `openai-proxy-kit_0.4.5_amd64.deb`：软件安装包。
+- `openai-proxy-kit_0.4.6_amd64.deb`：软件安装包。
 - `SHA256SUMS`：与本次安装包配套的校验文件。
 
 如果提供的是更新版本，后续命令中的文件名也要替换成实际版本。
@@ -56,7 +56,7 @@
 3. 在终端执行下面的检查命令：
 
    ```bash
-   ls -lh ./openai-proxy-kit_0.4.5_amd64.deb ./SHA256SUMS
+   ls -lh ./openai-proxy-kit_0.4.6_amd64.deb ./SHA256SUMS
    ```
 
 应该能看到两个文件的文件信息。如果提示“没有那个文件或目录”，先回到文件管理器确认保存位置，不要继续安装。
@@ -76,7 +76,7 @@ sha256sum --check --ignore-missing SHA256SUMS
 ### 2.3 执行安装
 
 ```bash
-sudo apt install ./openai-proxy-kit_0.4.5_amd64.deb
+sudo apt install ./openai-proxy-kit_0.4.6_amd64.deb
 ```
 
 1. 输入当前 Ubuntu 用户的 sudo 密码；输入时终端通常不显示字符，输入完按 Enter。
@@ -211,7 +211,7 @@ command -v openai-proxy-kit
 5. 代理开启时，可点击 **检测已启用网站**，分别查看公开端点结果。尚未配置订阅或代理关闭时，可以先保存，开启后再检测。
 6. 回到目标应用验证，已经打开的网页或连接可能需要刷新。
 
-**使用 Antigravity 时**，保存后完全退出应用，从应用菜单重新打开。点击“检测已启用网站”可检查 Google 登录端点。登录授权和模型对话需要在应用中分别确认。若应用未使用系统代理，请参考 [Antigravity 启动器设置](website-routing.md)。
+**使用 Antigravity 时**，保存后完全退出应用，从应用菜单重新打开。点击“检测已启用网站”可检查当前节点在 Google 侧的判定地区；开启该预设后，后台自动切节点与“代理节点”页批量检测也会自动过滤 Google 不支持地区的节点。登录授权和模型对话仍需在应用中分别确认。若应用未使用系统代理，请参考 [Antigravity 启动器设置](website-routing.md)。
 
 ![预览版代理网站页面，含 Google Antigravity、GitHub 和 YouTube 开关](images/websites.png)
 

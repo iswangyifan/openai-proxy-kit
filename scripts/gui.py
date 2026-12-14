@@ -232,7 +232,7 @@ class MainWindow(Adw.ApplicationWindow):
         rows = []
         for key, title, detail in (
                 ('openai', 'OpenAI / ChatGPT', '自动选节点依据 OpenAI 检测结果。'),
-                ('antigravity', 'Google Antigravity', 'Google 登录、授权与代码助手服务。'),
+                ('antigravity', 'Google Antigravity', 'Google 登录与代码助手；启用后自动选节点会排除 Google 判为不支持地区的节点。'),
                 ('github', 'GitHub', '代码、API、发布下载与 Pages。'),
                 ('youtube', 'YouTube', '视频、图片与 Google 登录。')):
             result = label('未检测', 'detail', True)

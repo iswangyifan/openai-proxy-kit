@@ -27,15 +27,15 @@
 
 [实时日志预览](docs/images/logs.png) · [深色节点页预览](docs/images/nodes-dark.png)
 
-## Google Antigravity（0.4.5）
+## Google Antigravity（0.4.5 起，0.4.6 新增地区校验）
 
-正式版 0.4.5 已包含该功能，从 releases/latest 下载安装包即可使用。
+正式版 0.4.6 已包含完整支持，从 releases/latest 下载安装包即可使用。
 
 ![代理网站与 Google Antigravity 开关](docs/images/websites.png)
 
 在“代理网站”打开 **Google Antigravity**，点击“保存并应用”，开启代理后完全退出应用，再从应用菜单重新打开。需要代理环境变量时，可在首次配置时启用启动器适配，已有安装可运行 `bash /usr/lib/openai-proxy-kit/install.sh desktop` 并选择 Antigravity。
 
-预设默认关闭，仅覆盖指定的 Google 登录、静态资源和代码助手域名。与 YouTube 共用的登录域名在任一预设开启时走代理，内网直连名单仍优先。“检测已启用网站”只检查 Google 登录服务的公开配置，不验证账号权限、模型请求或企业 SSO。自动选节点仍依据 OpenAI 检测结果。详见[域名范围与验证方法](docs/website-routing.md)。
+预设默认关闭，仅覆盖指定的 Google 登录、地区核验、静态资源和代码助手域名。与 YouTube 共用的登录域名在任一预设开启时走代理，内网直连名单仍优先。启用 Antigravity 后，路由引擎和“代理节点”页批量检测会在 OpenAI 公开端点之外，额外校验 Google 侧 GeoIP 判定地区，自动排除被 Google 判为中国/香港等不支持地区的节点；“检测已启用网站”也会显示当前节点在 Google 侧的判定地区。详见[域名范围与验证方法](docs/website-routing.md)。
 
 ## 安装与使用
 
@@ -43,14 +43,14 @@
 
 图片显示异常时，可下载[图片内嵌的 HTML 教程](docs/team-onboarding.html)，用浏览器直接打开。
 
-当前正式版为 **0.4.5**。普通用户请从[最新正式版本](https://github.com/iswangyifan/openai-proxy-kit/releases/latest)下载 `.deb` 安装包和 `SHA256SUMS`；该入口后续始终指向最新正式安装包。已有用户使用同一安装命令升级。
+当前正式版为 **0.4.6**。普通用户请从[最新正式版本](https://github.com/iswangyifan/openai-proxy-kit/releases/latest)下载 `.deb` 安装包和 `SHA256SUMS`；该入口后续始终指向最新正式安装包。已有用户使用同一安装命令升级。
 
 在文件实际下载目录打开终端。`./` 表示终端当前目录，并不表示项目目录；仅克隆源码不会得到安装包。
 
 ```bash
-ls -lh ./openai-proxy-kit_0.4.5_amd64.deb &&
+ls -lh ./openai-proxy-kit_0.4.6_amd64.deb &&
 sha256sum --ignore-missing -c SHA256SUMS &&
-sudo apt install ./openai-proxy-kit_0.4.5_amd64.deb &&
+sudo apt install ./openai-proxy-kit_0.4.6_amd64.deb &&
 openai-proxy-kit
 ```
 

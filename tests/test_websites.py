@@ -320,17 +320,28 @@ class WebsiteTests(unittest.TestCase):
                 self.assertEqual(args[args.index('--proxy')+1], 'http://127.0.0.1:2')
                 self.assertEqual(args[args.index('--proto')+1], '=https')
                 body = Path(args[args.index('--output')+1])
-                if 'accounts.google.com' in args[-1]:
-                    body.write_text('{"issuer":"https://accounts.google.com"}')
+                if 'policies.google.com' in args[-1]:
+                    body.write_bytes(b'<p><a href="#">Country version:</a> Japan</p>')
                 else:
                     body.write_text('{"ssh_key_fingerprints":{}}' if 'api.github.com' in args[-1] else 'User-agent: *\n')
                 return subprocess.CompletedProcess(args, 0, '200', '')
             with patch.object(websites, 'assert_owner'), patch.object(websites, 'api', return_value={'now':'A'}) as api, \
                  patch.object(websites.subprocess, 'run', side_effect=curl), \
+                 patch('route_engine.subprocess.run', side_effect=curl), \
                  patch('route_engine.CurlProbe', return_value=lambda _: Evidence(True, 1)):
                 result = websites.probe_services(env, {'enabled':['github','youtube','antigravity']})
                 self.assertTrue(all(row['ok'] for row in result.values()))
+                self.assertIn('Japan', result['antigravity']['detail'])
                 self.assertTrue(all(len(call.args)==2 for call in api.call_args_list), '检测不能写入API')
+            def blocked_google(args, **kwargs):
+                Path(args[args.index('--output')+1]).write_bytes(b'<p><a href="#">Country version:</a> China</p>')
+                return subprocess.CompletedProcess(args, 0, '200', '')
+            with patch.object(websites, 'assert_owner'), patch.object(websites, 'api', return_value={'now':'A'}), \
+                 patch('route_engine.subprocess.run', side_effect=blocked_google), \
+                 patch('route_engine.CurlProbe', return_value=lambda _: Evidence(True, 1)):
+                blocked = websites.probe_services(env, {'enabled':['antigravity']})
+                self.assertFalse(blocked['antigravity']['ok'])
+                self.assertIn('China', blocked['antigravity']['detail'])
             with patch.object(websites, 'assert_owner'), patch.object(websites, 'api', side_effect=[{'now':'A'},{'now':'B'}]), \
                  patch('route_engine.CurlProbe', return_value=lambda _: Evidence(True, 1)):
                 with self.assertRaisesRegex(RuntimeError, '节点或规则'):

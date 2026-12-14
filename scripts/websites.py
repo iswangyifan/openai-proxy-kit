@@ -20,6 +20,7 @@ from route_model import write_probe_map
 
 PRESETS = {
     'antigravity': ('antigravity.google', 'antigravity.google.com', 'accounts.google.com',
+                    'policies.google.com',
                     'oauth2.googleapis.com', 'openidconnect.googleapis.com', 'www.gstatic.com',
                     'ssl.gstatic.com', 'cloudcode-pa.googleapis.com', 'daily-cloudcode-pa.googleapis.com',
                     'businessaicode.googleapis.com', 'clientaicode.googleapis.com', 'aicode.googleapis.com'),
@@ -276,7 +277,7 @@ def apply_profile(env, profile):
 
 
 def probe_services(env, profile):
-    from route_engine import CurlProbe
+    from route_engine import CurlProbe, GoogleRegionProbe, GOOGLE_BLOCKED
     assert_owner(env)
     group = '/proxies/' + urllib.parse.quote(env.get('OPENAI_GROUP', 'OpenAI 自动选择'), safe='')
     selected = api(env, group).get('now')
@@ -286,8 +287,20 @@ def probe_services(env, profile):
     result = {}
     evidence = CurlProbe()(proxy)
     result['openai'] = {'ok': evidence.ok, 'detail': '公开端点可达' if evidence.ok else '公开端点检测失败'}
+    if 'antigravity' in profile['enabled']:
+        # OIDC 元数据在不支持地区也返回 200，不能证明可用；改为核对 Google 判定的地区。
+        start = time.monotonic()
+        country = GoogleRegionProbe().country(proxy)
+        if country is None:
+            result['antigravity'] = {'ok': False, 'detail': 'Google 地区检测失败'}
+        elif country in GOOGLE_BLOCKED:
+            result['antigravity'] = {'ok': False, 'detail': f'Google 判定为{country}，不支持'}
+        else:
+            result['antigravity'] = {'ok': True,
+                                     'detail': f'Google 地区 {country} · {time.monotonic()-start:.1f}s'}
+    else:
+        result['antigravity'] = {'ok': None, 'detail': '预设未启用'}
     for key, url in (
-            ('antigravity', 'https://accounts.google.com/.well-known/openid-configuration'),
             ('github', 'https://api.github.com/meta'),
             ('youtube', 'https://www.youtube.com/robots.txt')):
         if key not in profile['enabled']:
@@ -308,10 +321,8 @@ def probe_services(env, profile):
                     ok = b'user-agent:' in content.lower()
                 elif ok:
                     data = json.loads(content)
-                    ok = isinstance(data, dict) and (
-                        data.get('issuer') == 'https://accounts.google.com' if key == 'antigravity'
-                        else 'ssh_key_fingerprints' in data)
-                endpoint = 'Google 登录端点' if key == 'antigravity' else '公开端点'
+                    ok = isinstance(data, dict) and 'ssh_key_fingerprints' in data
+                endpoint = '公开端点'
                 result[key] = {'ok': ok, 'detail': (f'{endpoint}可达 · {time.monotonic()-start:.1f}s' if ok else
                                '连接失败' if request.returncode else 'HTTP ' + code + ' 或响应不符合预期')}
             except (OSError, ValueError, subprocess.SubprocessError):

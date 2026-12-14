@@ -1,5 +1,12 @@
 # 变更记录
 
+## 0.4.6 — Google Antigravity 地区识别与节点联动筛选
+
+- 启用 Google Antigravity 预设时，路由引擎在校验 OpenAI 公开端点的同时校验 Google 侧 GeoIP 判定地区（按节点缓存 30 分钟），自动排除被 Google 判为中国/香港等不支持地区的节点，避免自动切到“送中”节点导致 Antigravity 返回 HTTP 400。
+- 活跃流量观察新增 `cloudcode-pa.googleapis.com` 与 `antigravity.google`，Antigravity 活跃期间同样触发快速故障切换。
+- 网站页 Antigravity 连通性检测改为核对 Google 判定地区（替代无地区限制的 OIDC 元数据端点），明确提示支持地区或不支持原因。
+- 节点页批量检测在启用 Antigravity 时同步过滤 Google 不支持地区的节点（全部节点视图标注“Google 地区不支持”），并保留测速耗时与上下文缓存失效。
+
 ## 0.4.5 — Google Antigravity 与会话级代理环境注入
 
 - 新增 Google Antigravity 分流预设、Google 登录端点检测和桌面启动器识别。

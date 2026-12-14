@@ -23,6 +23,12 @@ from kit_state import private_write
 from route_model import Evidence, Ledger, RouteChanged, ordered_nodes
 
 ENDPOINTS = ('https://chatgpt.com/cdn-cgi/trace', 'https://chatgpt.com/robots.txt')
+# Google 按自身 GeoIP 库判定地区，与 Cloudflare 的 loc 可能不同（机场节点常被判为中国）。
+# 条款页的“Country version”是 Google 当前判定结果，被判为不支持地区时 Antigravity 返回 400。
+GOOGLE_REGION_URL = 'https://policies.google.com/terms?hl=en'
+GOOGLE_BLOCKED = frozenset(('China', 'Hong Kong', 'Macao', 'Macau', 'Russia', 'Belarus', 'Iran',
+                            'North Korea', 'Cuba', 'Syria'))
+GOOGLE_COUNTRY = re.compile(rb'Country version:\s*(?:</a>)?\s*([^<]{2,60})<')
 
 
 class JsonLog:
@@ -164,10 +170,62 @@ class CurlProbe:
         return Evidence(True, (time.monotonic() - started) * 1000)
 
 
+class GoogleRegionProbe:
+    """启用 Antigravity 预设时，校验节点在 Google 侧的地区；结果按节点缓存，避免频繁下载大页面。"""
+
+    def __init__(self, executable='/usr/bin/curl', timeout=10, settings=None, ttl=1800, clock=time.time):
+        self.executable, self.timeout, self.ttl, self.clock = executable, timeout, ttl, clock
+        self.settings = Path(settings) if settings else None
+        self.cache = {}
+
+    def enabled(self):
+        try:
+            if not self.settings or not self.settings.is_file() or self.settings.stat().st_size > 65536:
+                return False
+            value = json.loads(self.settings.read_text())
+            return isinstance(value, dict) and 'antigravity' in (value.get('enabled') or [])
+        except (OSError, ValueError):
+            return False
+
+    def country(self, proxy):
+        with tempfile.TemporaryDirectory(prefix='opk-region-') as temporary:
+            body = Path(temporary) / 'body'
+            command = [self.executable, '-q', '--silent', '--show-error', '--proxy', proxy, '--noproxy', '',
+                       '--proto', '=https', '--connect-timeout', '4', '--max-time', str(self.timeout),
+                       '--max-filesize', '2097152', '--output', str(body), '--write-out', '%{http_code}',
+                       GOOGLE_REGION_URL]
+            try:
+                result = subprocess.run(command, capture_output=True, text=True, timeout=self.timeout + 2)
+            except (OSError, subprocess.TimeoutExpired):
+                return None
+            if result.returncode or result.stdout.strip() != '200' or not body.is_file():
+                return None
+            match = GOOGLE_COUNTRY.search(body.read_bytes())
+            return match.group(1).decode('utf-8', 'replace').strip() if match else None
+
+    def reset(self):
+        self.cache = {}
+
+    def __call__(self, proxy, name):
+        now = self.clock()
+        hit = self.cache.get(name)
+        if hit and 0 <= now - hit[1] < self.ttl:
+            return hit[0]
+        country = self.country(proxy)
+        if country is None:
+            # 网络抖动不缓存，下轮重试。
+            return Evidence(False, reason='google_region_unknown')
+        evidence = (Evidence(False, reason='google_region_blocked:' + country) if country in GOOGLE_BLOCKED
+                    else Evidence(True, reason='google_region:' + country))
+        self.cache[name] = (evidence, now)
+        return evidence
+
+
 class Engine:
     def __init__(self, api, probe, state, log, proxy, probe_base=17900, shadow=False,
-                 clock=time.time, monotonic=time.monotonic, wait=None):
+                 clock=time.time, monotonic=time.monotonic, wait=None, region=None):
         self.api, self.probe, self.ledger, self.log = api, probe, Ledger(state), log
+        self.region = region
         self.proxy, self.probe_base, self.shadow = proxy, probe_base, shadow
         self.clock, self.monotonic = clock, monotonic
         self.cancel = threading.Event()
@@ -185,6 +243,15 @@ class Engine:
         self.hot_turn = 0
         self.hot_nodes = []
 
+    def check(self, proxy, name):
+        """OpenAI 公开端点 + （启用 Antigravity 时）Google 地区，两者都通过才算可用。"""
+        evidence = self.probe(proxy)
+        if evidence.ok and self.region is not None and self.region.enabled():
+            region = self.region(proxy, name)
+            if not region.ok:
+                return Evidence(False, evidence.milliseconds, region.reason)
+        return evidence
+
     def guard(self, expected, pool):
         if self.cancel.is_set() or self.api.snapshot() != (expected, pool) or self.api.signature() != self.epoch:
             raise RouteChanged('选择或映射已变化')
@@ -192,7 +259,7 @@ class Engine:
     def node_probe(self, name, expected, pool):
         self.guard(expected, pool)
         port = self.api.probe_port(name, pool, self.probe_base)
-        evidence = self.probe(f'http://127.0.0.1:{port}')
+        evidence = self.check(f'http://127.0.0.1:{port}', name)
         self.guard(expected, pool)
         if not evidence.ok:
             self.api.probe_port(name, pool, self.probe_base)
@@ -247,7 +314,7 @@ class Engine:
                 if self.monotonic() >= deadline or self.cancel.is_set():
                     raise RouteChanged('切换验证预算耗尽或停止请求')
                 # 切换后的证据来自正式代理入口，不能用候选监听器冒充。
-                evidence = self.probe(self.proxy)
+                evidence = self.check(self.proxy, name)
                 self.guard(name, pool)
                 self.ledger.record(name, evidence, self.clock())
                 if not evidence.ok:
@@ -305,7 +372,8 @@ class Engine:
                 return
             if any(any(str(row.get('metadata', {}).get('host', '')).lower().rstrip('.') == domain or
                        str(row.get('metadata', {}).get('host', '')).lower().rstrip('.').endswith('.' + domain)
-                       for domain in ('openai.com', 'chatgpt.com', 'oaistatic.com', 'oaiusercontent.com'))
+                       for domain in ('openai.com', 'chatgpt.com', 'oaistatic.com', 'oaiusercontent.com',
+                                      'cloudcode-pa.googleapis.com', 'antigravity.google'))
                    for row in connections):
                 self.last_traffic = self.clock()
         except (OSError, ValueError, AttributeError):
@@ -321,6 +389,8 @@ class Engine:
             self.ledger.data['failures'] = []
             self.ledger.data['epoch'] = epoch
             self.fail_streak = 0
+            if self.region is not None:
+                self.region.reset()
         self.epoch = epoch
         self.ledger.prune(pool)
         now = self.clock()
@@ -332,7 +402,7 @@ class Engine:
             self.next_recovery = 0
             self.recovery_level = 0
             self.log('route_selection_observed', node=current)
-        result = self.probe(self.proxy)
+        result = self.check(self.proxy, current)
         self.guard(current, pool)
         self.last_current_ok = result.ok
         self.ledger.record(current, result, now)
@@ -443,7 +513,10 @@ def main():
             lock = os.fdopen(fd, 'w')
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         engine = Engine(api, CurlProbe(os.environ.get('CURL_PATH', '/usr/bin/curl')), load_ledger(state_path) if not shadow else {},
-                        log, proxy, base, shadow)
+                        log, proxy, base, shadow,
+                        region=GoogleRegionProbe(os.environ.get('CURL_PATH', '/usr/bin/curl'),
+                                                 settings=os.environ.get('WEBSITE_SETTINGS') or
+                                                 Path(state_path).parent.parent / 'website-routing.json'))
         engine.save = lambda: private_write(state_path, json.dumps(engine.ledger.data, ensure_ascii=False))
         for signum in (signal.SIGINT, signal.SIGTERM):
             signal.signal(signum, lambda *_: engine.cancel.set())

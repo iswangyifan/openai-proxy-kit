@@ -29,8 +29,12 @@ class NodeChecksTests(unittest.TestCase):
             self.assertEqual(node_rows(names, batch, generation, now=1000), [])
         self.assertEqual(node_rows(['slow'], batch, 'g', now=899), [])
 
-    def checker(self):
-        checker = NodeChecker({'PROBE_PORT_BASE': '18000'})
+    def checker(self, install_home=None):
+        if install_home is None:
+            tmp = tempfile.TemporaryDirectory()
+            self.addCleanup(tmp.cleanup)
+            install_home = tmp.name
+        checker = NodeChecker({'PROBE_PORT_BASE': '18000', 'INSTALL_HOME': install_home})
         checker.api = Mock()
         checker.api.snapshot.return_value = ('A', ('A', 'B', 'C'))
         checker.context = Mock(return_value='generation')
@@ -87,6 +91,23 @@ class NodeChecksTests(unittest.TestCase):
                 before = checker.context()
                 mapping.write_text('synthetic map B')
                 self.assertNotEqual(before, checker.context())
+
+    def test_antigravity_filters_google_blocked_nodes_and_keeps_latency(self):
+        import json
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / 'website-routing.json').write_text(json.dumps({'enabled': ['antigravity']}))
+            checker = self.checker(tmp)
+            countries = {'http://127.0.0.1:18000': 'Singapore', 'http://127.0.0.1:18001': 'China',
+                         'http://127.0.0.1:18002': 'Japan'}
+            with patch('node_checks.CurlProbe', return_value=lambda _: Evidence(True, 35)), \
+                 patch('node_checks.GoogleRegionProbe.country', side_effect=lambda proxy: countries[proxy]):
+                result = checker.run()
+            self.assertTrue(result['results']['A']['ok'])
+            self.assertEqual(result['results']['A']['milliseconds'], 35)
+            self.assertFalse(result['results']['B']['ok'])
+            self.assertTrue(result['results']['C']['ok'])
+            states = {r['name']: r['state'] for r in node_rows(['A', 'B', 'C'], result, 'generation', True)}
+            self.assertEqual(states['B'], 'Google 地区不支持')
 
     def test_missing_context_is_unknown(self):
         with tempfile.TemporaryDirectory() as tmp:
