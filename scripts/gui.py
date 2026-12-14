@@ -158,6 +158,9 @@ class MainWindow(Adw.ApplicationWindow):
         self.openai_value = label('未检测', 'value')
         self.openai_detail = label('公开端点仅在手动检测时访问', 'detail', True)
         self.openai_btn = button('检测公开端点', self.check_openai, 'network-transmit-symbolic')
+        self.openai_btn.set_halign(Gtk.Align.START)
+        for detail in (self.service_detail, self.proxy_detail, self.openai_detail):
+            detail.set_max_width_chars(22)
         status_grid = Gtk.FlowBox(column_spacing=12, row_spacing=12, homogeneous=True,
                                   min_children_per_line=1, max_children_per_line=3,
                                   selection_mode=Gtk.SelectionMode.NONE)
@@ -167,25 +170,41 @@ class MainWindow(Adw.ApplicationWindow):
                 card('ChatGPT 公开端点检测', 'web-browser-symbolic', self.openai_value, self.openai_detail,
                      self.openai_btn)):
             item.add_css_class('status-card')
-            item.set_size_request(180, -1)
+            item.set_spacing(8)
+            item.set_size_request(140, -1)
             status_grid.append(item)
         page.append(status_grid)
         self.current_node, self.node_detail = label('尚未选择', 'value', True), label('启动代理后可查看候选节点', 'detail', True)
-        node_card = card('当前节点', 'network-server-symbolic', self.current_node, self.node_detail,
-                         button('管理节点', lambda *_: self.show_page('nodes'), 'go-next-symbolic'))
+        node_btn = button('管理节点', lambda *_: self.show_page('nodes'), 'go-next-symbolic')
+        node_btn.set_halign(Gtk.Align.START)
+        node_card = card('当前节点', 'network-server-symbolic', self.current_node, self.node_detail, node_btn)
+        node_card.set_spacing(10)
         self.apps_value = label('—', 'value')
+        sites_btn = button('管理代理网站', lambda *_: self.show_page('websites'), 'go-next-symbolic')
+        sites_btn.set_halign(Gtk.Align.START)
         apps = card('应用代理配置', 'application-x-executable-symbolic', self.apps_value,
-                    label('启动器变更后，请完全退出应用并从菜单重新打开。', 'detail', True),
-                    button('管理代理网站', lambda *_: self.show_page('websites'), 'go-next-symbolic'))
-        grid = Gtk.Grid(column_spacing=16, row_spacing=16, column_homogeneous=True)
+                    label('启动器变更后，请完全退出应用并从菜单重新打开。', 'detail', True), sites_btn)
+        apps.set_spacing(10)
+        grid = Gtk.Grid(column_spacing=14, row_spacing=14, column_homogeneous=True)
         grid.attach(node_card, 0, 0, 1, 1)
         grid.attach(apps, 1, 0, 1, 1)
         page.append(grid)
+        quick_copy = box(label('快捷操作与设置', 'section-title'),
+                         label('随时调整订阅、启动器适配、运行链路诊断或查看实时日志。', 'detail', True), spacing=4)
+        quick_copy.set_hexpand(True)
+        quick_actions = box(
+            button('工具与设置', lambda *_: self.show_page('tools'), 'preferences-system-symbolic'),
+            button('链路诊断', self.diagnose, 'system-search-symbolic'),
+            button('实时日志', lambda *_: self.show_page('logs'), 'utilities-terminal-symbolic'),
+            vertical=False, spacing=8, valign=Gtk.Align.CENTER)
+        page.append(box(quick_copy, quick_actions, vertical=False, spacing=14, css_classes=['surface', 'quick-bar']))
         page.append(box(Gtk.Image(icon_name='dialog-information-symbolic'),
             label('需要访问公司内网时，可关闭代理恢复直连。节点延迟不代表账号或业务请求一定可用。', wrap=True),
-            vertical=False, css_classes=['notice']))
+            vertical=False, spacing=10, css_classes=['notice']))
         self.checked = label('尚未刷新', 'detail')
-        page.append(box(self.checked, button('刷新状态', lambda *_: self.app.refresh(), 'view-refresh-symbolic'), vertical=False))
+        self.checked.set_hexpand(True)
+        page.append(box(self.checked, button('刷新状态', lambda *_: self.app.refresh(), 'view-refresh-symbolic'),
+                        vertical=False, valign=Gtk.Align.CENTER))
 
     def _nodes_page(self):
         page = self._page('nodes', '代理节点', '查看当前选择；切换失败时可在实时日志中查看原因。')
@@ -525,6 +544,8 @@ class MainWindow(Adw.ApplicationWindow):
         self.state_pill.set_text('处理中' if self.app.busy else '规则代理' if phase == 'on' else '需检查'
                                 if phase == 'partial' else '直连模式' if is_direct else '已停止')
         self.state_pill.set_css_classes(['pill'] + (['success'] if phase == 'on' else ['warning'] if phase == 'partial' else []))
+        self.overview_hero.set_css_classes(['surface', 'hero',
+            'hero-on' if phase == 'on' else 'hero-warn' if phase == 'partial' else 'hero-off'])
         self.state_detail.set_text('正在执行操作，请稍候。' if self.app.busy else
             '完整规则代理链路已就绪；ChatGPT 公开端点需手动检测。' if phase == 'on' else
             '；'.join(status.get('issues', [])) or '服务、模式或系统代理状态不一致，请查看日志或运行诊断。' if phase == 'partial' else

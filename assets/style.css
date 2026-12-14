@@ -1,57 +1,115 @@
-window.opk { background: #f3f6fb; color: #192b46; }
-.opk headerbar { background: #f3f6fb; box-shadow: none; border: none; }
-.opk .sidebar { background: #e7edf7; border-right: 1px solid #dce3ec; padding: 22px 14px; }
-.brand { font-size: 16px; font-weight: 700; }
-.brand-note { color: #53647a; font-size: 11px; }
+/* Precision Slate — 冷静精密工程师风（浅色 / 深色双主题） */
+window.opk { background: #f8fafc; color: #0f172a; }
+.opk headerbar { background: #ffffff; box-shadow: none; border-bottom: 1px solid #e2e8f0; }
+
+/* 左侧导航栏 */
+.opk .sidebar { background: #f1f5f9; border-right: 1px solid #e2e8f0; padding: 20px 12px 16px; }
+.brand { font-size: 15px; font-weight: 700; color: #0f172a; }
+.brand-note { color: #64748b; font-size: 11px; }
 .sidebar list { background: transparent; }
-.sidebar row { border-radius: 12px; padding: 12px; margin-bottom: 5px; }
-.sidebar row:selected { background: #fff; color: #204db7; }
-.sidebar row:hover { background: alpha(#8ea8bf, 0.13); }
-.sidebar .footer { font-size: 11px; color: #53647a; }
-.content { padding: 12px 28px 28px; }
-.page-title { font-size: 25px; font-weight: 700; }
-.page-subtitle { color: #53647a; font-size: 13px; }
-.surface { background: #ffffff; border: 1px solid #dce4ee; border-radius: 16px; padding: 18px; }
-.hero { background: linear-gradient(110deg, #172e54, #204783 65%, #17617b); color: white;
-        border: none; padding: 22px 24px; }
-.opk .hero .detail { color: #dbeafa; }
-.opk .hero .power { background: white; color: #153869; }
-.opk .hero .power:hover { background: #dceaff; }
-.services separator { background: alpha(#8598b5, 0.25); }
-.services switch:checked { background: #295bcc; }
-.opk textview { border-radius: 9px; }
-.opk textview, .opk textview text { background: #f2f5fa; color: #192b46; }
-.opk.dark textview, .opk.dark textview text { background: #152132; color: #dceafa; }
-.status-card { padding: 16px; border-radius: 14px; }
-.section-title { font-size: 14px; font-weight: 600; }
-.state-title { font-size: 30px; font-weight: 700; }
-.detail { color: #53647a; font-size: 13px; }
-.value { font-size: 18px; font-weight: 600; }
-.pill { border-radius: 10px; padding: 5px 10px; background: #dce6ef; color: #43566b; font-size: 12px; }
-.pill.success { background: #cceadd; color: #14513b; }
-.pill.warning { background: #fae5ba; color: #694500; }
-.pill.error { background: #f6d9db; color: #7c2430; }
-.power { background: #295bcc; color: white; border-radius: 10px; padding: 11px 18px; font-weight: 600; }
-.power:hover { background: #2048aa; }
-.power:disabled { opacity: 0.5; }
-.secondary { border-radius: 9px; padding: 8px 14px; }
-.notice { background: #e5edf9; color: #395374; border-radius: 14px; padding: 12px 16px; }
+.sidebar row { border-radius: 9px; padding: 10px 12px; margin-bottom: 4px; border: 1px solid transparent; color: #475569; font-weight: 500; }
+.sidebar row:hover { background: alpha(#0f172a, 0.04); color: #0f172a; }
+.sidebar row:selected { background: #ffffff; color: #2563eb; font-weight: 600; border: 1px solid #e2e8f0; border-left: 3px solid #2563eb;
+                        box-shadow: 0 1px 2px alpha(#0f172a, 0.05); }
+.sidebar .footer { font-size: 11px; color: #64748b; }
+
+/* 主内容区 */
+.content { padding: 18px 26px 24px; }
+.page-title { font-size: 22px; font-weight: 700; color: #0f172a; }
+.page-subtitle { color: #64748b; font-size: 12.5px; }
+
+/* 卡片与状态中枢 Hero */
+.surface { background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 16px 18px;
+           box-shadow: 0 1px 2px alpha(#0f172a, 0.04); }
+.hero { background: #ffffff; color: #0f172a; border: 1px solid #e2e8f0; border-left: 4px solid #94a3b8;
+        border-radius: 12px; padding: 18px 22px; box-shadow: 0 1px 3px alpha(#0f172a, 0.05); }
+.hero.hero-on { border-left-color: #059669; }
+.hero.hero-warn { border-left-color: #d97706; }
+.hero.hero-off { border-left-color: #94a3b8; }
+.opk .hero .detail { color: #475569; }
+.opk .hero .power { background: #0f172a; color: #ffffff; border-radius: 9px; padding: 10px 18px; font-weight: 600; }
+.opk .hero .power:hover { background: #1e293b; }
+.opk .hero.hero-off .power { background: #2563eb; color: #ffffff; }
+.opk .hero.hero-off .power:hover { background: #1d4ed8; }
+
+/* 表单与开关 */
+.services separator { background: #e2e8f0; }
+.services switch:checked { background: #2563eb; }
+.opk textview { border-radius: 9px; border: 1px solid #e2e8f0; }
+.opk textview, .opk textview text { background: #f8fafc; color: #0f172a; }
+.opk.dark textview { border-color: #233044; }
+.opk.dark textview, .opk.dark textview text { background: #0f1724; color: #e2e8f0; }
+
+/* 排版层级 */
+.status-card { padding: 15px 17px; border-radius: 12px; }
+.section-title { font-size: 13px; font-weight: 600; color: #334155; }
+.state-title { font-size: 24px; font-weight: 700; color: #0f172a; }
+.detail { color: #64748b; font-size: 12.5px; }
+.value { font-size: 18px; font-weight: 700; color: #0f172a; }
+.value.success { color: #059669; }
+.value.warning { color: #d97706; }
+
+/* 语义胶囊标签 */
+.pill { border-radius: 999px; padding: 3px 10px; background: #f1f5f9; color: #475569;
+        border: 1px solid #e2e8f0; font-size: 11.5px; font-weight: 600; }
+.pill.success { background: #ecfdf5; color: #059669; border-color: #a7f3d0; }
+.pill.warning { background: #fffbeb; color: #b45309; border-color: #fde68a; }
+.pill.error { background: #fef2f2; color: #dc2626; border-color: #fecaca; }
+
+/* 按钮 */
+.power { background: #2563eb; color: #ffffff; border-radius: 9px; padding: 9px 16px; font-weight: 600; border: none; }
+.power:hover { background: #1d4ed8; }
+.power:disabled { opacity: 0.45; }
+.secondary { background: #ffffff; color: #0f172a; border: 1px solid #e2e8f0; border-radius: 8px;
+             padding: 7px 13px; font-weight: 500; }
+.secondary:hover { background: #f8fafc; border-color: #cbd5e1; }
+
+/* 快捷条与提示条 */
+.quick-bar { padding: 13px 18px; border-radius: 12px; }
+.notice { background: #eff6ff; color: #1e40af; border: 1px solid #dbeafe; border-radius: 10px; padding: 11px 14px; font-size: 12.5px; }
+
+/* 节点列表 */
 .nodes { background: transparent; }
-.nodes row { background: #ffffff; border: 1px solid #dce4ee; border-radius: 15px; padding: 16px; margin-bottom: 8px; }
-.nodes row:selected { background: #deedf8; border-color: #78abc9; }
-.log-view { background: #172333; color: #dce7f3; border-radius: 15px; padding: 16px; font-size: 12px; }
+.nodes row { background: #ffffff; border: 1px solid #e2e8f0; border-radius: 10px; padding: 13px 16px; margin-bottom: 7px;
+             box-shadow: 0 1px 2px alpha(#0f172a, 0.03); }
+.nodes row:hover { border-color: #cbd5e1; }
+.nodes row:selected { background: #eff6ff; border-color: #2563eb; }
+
+/* 实时日志 */
+.log-view { background: #0f172a; color: #e2e8f0; border: 1px solid #1e293b; border-radius: 10px; padding: 14px 16px; font-size: 12px; }
 .log-toolbar { padding: 0 0 12px; }
-.opk button:focus-visible, .opk row:focus-visible { outline: 2px solid #295bcc; outline-offset: 2px; }
-.opk.dark { background: #17212e; color: #e2eaf2; }
-.opk.dark headerbar { background: #17212e; }
-.dark .sidebar { background: #1c2939; border-color: #354359; }
-.dark .sidebar row:selected { background: #284762; color: #d2ebfb; }
-.dark .surface, .dark .nodes row { background: #202e40; border-color: #354359; }
-.dark .hero { background: linear-gradient(110deg, #1e375f, #205673); }
-.dark .detail, .dark .page-subtitle, .dark .brand-note, .dark .sidebar .footer { color: #b0c0d2; }
-.dark .pill { background: #35465a; color: #d8e4f0; }
-.dark .pill.success { background: #235743; color: #c8efdd; }
-.dark .pill.warning { background: #604c25; color: #ffe4ab; }
-.dark .pill.error { background: #62343d; color: #ffdae0; }
-.dark .nodes row:selected { background: #284762; border-color: #72a5c7; }
-.dark .notice { background: #25374d; color: #c4dcf6; }
+.opk button:focus-visible, .opk row:focus-visible { outline: 2px solid #2563eb; outline-offset: 2px; }
+
+/* 深色主题（Precision Slate Dark） */
+.opk.dark { background: #0b111b; color: #f1f5f9; }
+.opk.dark headerbar { background: #141d2b; border-bottom-color: #233044; }
+.dark .sidebar { background: #0f1724; border-right-color: #233044; }
+.dark .brand, .dark .page-title, .dark .state-title, .dark .value { color: #f1f5f9; }
+.dark .section-title { color: #cbd5e1; }
+.dark .sidebar row { color: #94a3b8; }
+.dark .sidebar row:hover { background: alpha(#ffffff, 0.05); color: #f1f5f9; }
+.dark .sidebar row:selected { background: #141d2b; color: #60a5fa; border-color: #233044; border-left: 3px solid #3b82f6; box-shadow: none; }
+.dark .surface, .dark .nodes row { background: #141d2b; border-color: #233044; box-shadow: none; }
+.dark .hero { background: #141d2b; color: #f1f5f9; border-color: #233044; border-left-color: #475569; box-shadow: none; }
+.dark .hero.hero-on { border-left-color: #10b981; }
+.dark .hero.hero-warn { border-left-color: #f59e0b; }
+.dark .hero.hero-off { border-left-color: #475569; }
+.dark .hero .detail { color: #94a3b8; }
+.dark .hero .power { background: #f1f5f9; color: #0b111b; }
+.dark .hero .power:hover { background: #e2e8f0; }
+.dark .hero.hero-off .power { background: #3b82f6; color: #ffffff; }
+.dark .hero.hero-off .power:hover { background: #60a5fa; }
+.dark .detail, .dark .page-subtitle, .dark .brand-note, .dark .sidebar .footer { color: #94a3b8; }
+.dark .value.success { color: #10b981; }
+.dark .value.warning { color: #f59e0b; }
+.dark .pill { background: #192334; color: #cbd5e1; border-color: #233044; }
+.dark .pill.success { background: alpha(#10b981, 0.15); color: #34d399; border-color: alpha(#10b981, 0.35); }
+.dark .pill.warning { background: alpha(#f59e0b, 0.15); color: #fbbf24; border-color: alpha(#f59e0b, 0.35); }
+.dark .pill.error { background: alpha(#f87171, 0.15); color: #fca5a5; border-color: alpha(#f87171, 0.35); }
+.dark .secondary { background: #192334; color: #e2e8f0; border-color: #233044; }
+.dark .secondary:hover { background: #1e2a3e; border-color: #33455f; }
+.dark .services separator { background: #233044; }
+.dark .nodes row:hover { border-color: #33455f; }
+.dark .nodes row:selected { background: alpha(#3b82f6, 0.15); border-color: #3b82f6; }
+.dark .notice { background: alpha(#3b82f6, 0.12); color: #bfdbfe; border-color: alpha(#3b82f6, 0.25); }
+.dark .log-view { background: #090e16; border-color: #1e293b; }

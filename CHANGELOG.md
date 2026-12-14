@@ -6,6 +6,7 @@
 - 活跃流量观察新增 `cloudcode-pa.googleapis.com` 与 `antigravity.google`，Antigravity 活跃期间同样触发快速故障切换。
 - 网站页 Antigravity 连通性检测改为核对 Google 判定地区（替代无地区限制的 OIDC 元数据端点），明确提示支持地区或不支持原因。
 - 节点页批量检测在启用 Antigravity 时同步过滤 Google 不支持地区的节点（全部节点视图标注“Google 地区不支持”），并保留测速耗时与上下文缓存失效。
+- 控制台视觉升级为 Precision Slate 浅/深双主题（状态中枢卡语义竖条、1px 细边框、3 列紧凑状态卡与仪表盘底部快捷设置/诊断/日志入口），保留原有图标及代理网站自定义域名设置位置。
 
 ## 0.4.5 — Google Antigravity 与会话级代理环境注入
 
