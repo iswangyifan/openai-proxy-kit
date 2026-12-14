@@ -1,6 +1,7 @@
 """GNOME 代理的保存与逐协议恢复；不强制抢回其他应用的代理。"""
 import argparse
 import json
+import os
 import shutil
 import subprocess
 import time
@@ -8,6 +9,8 @@ from pathlib import Path
 from kit_state import load, private_write
 
 PROTOCOLS = ('http', 'https', 'ftp', 'socks')
+SESSION_ENV_KEYS = ('HTTP_PROXY', 'HTTPS_PROXY', 'http_proxy', 'https_proxy', 'NO_PROXY', 'no_proxy')
+SESSION_ENV_CONF_NAME = '90-openai-proxy-kit.conf'
 
 
 def settings(action, schema, key, value=None):
@@ -31,6 +34,76 @@ def snapshot_path(env):
     return Path(env['INSTALL_HOME']) / 'system-proxy-before.json'
 
 
+def session_env_conf_path():
+    return Path.home() / '.config' / 'environment.d' / SESSION_ENV_CONF_NAME
+
+
+def session_env_available():
+    if not shutil.which('systemctl'):
+        return False
+    return subprocess.run(['systemctl', '--user', 'show-environment'],
+                          capture_output=True, timeout=5).returncode == 0
+
+
+def session_env_baseline(env):
+    """no_proxy 基线：优先沿用首次开启时保存的值，保证 GUI/终端不同入口注入一致。"""
+    path = Path(env['INSTALL_HOME']) / 'session-env-no-proxy.json'
+    if path.is_file():
+        try:
+            saved = json.loads(path.read_text()).get('no_proxy')
+            if saved:
+                return saved
+        except (OSError, ValueError):
+            pass
+    merged = ['localhost', '127.0.0.1']
+    for item in (os.environ.get('no_proxy', '') + ',' + os.environ.get('NO_PROXY', '')).split(','):
+        item = item.strip()
+        if item and item not in merged:
+            merged.append(item)
+    return ','.join(merged)
+
+
+def session_env_start(env):
+    """把代理写入用户会话环境（systemd 用户管理器 + environment.d 持久化）。
+
+    GNOME 系统代理只覆盖读它的应用；Go/Electron 等后端只认环境变量。
+    会话级注入覆盖 dock/菜单/systemd scope/应用自重启等所有启动路径，
+    与 inject_desktop 的启动器注入互为冗余。无 systemd 用户会话时静默跳过。
+    """
+    if not session_env_available():
+        return
+    proxy = f'http://127.0.0.1:{env["MIXED_PORT"]}'
+    no_proxy = session_env_baseline(env)
+    private_write(Path(env['INSTALL_HOME']) / 'session-env-no-proxy.json',
+                  json.dumps({'no_proxy': no_proxy}))
+    values = {'HTTP_PROXY': proxy, 'HTTPS_PROXY': proxy,
+              'http_proxy': proxy, 'https_proxy': proxy,
+              'NO_PROXY': no_proxy, 'no_proxy': no_proxy}
+    conf = session_env_conf_path()
+    conf.parent.mkdir(parents=True, exist_ok=True)
+    private_write(conf, ''.join(f'{k}={v}\n' for k, v in values.items()))
+    subprocess.run(['systemctl', '--user', 'set-environment',
+                    *[f'{k}={v}' for k, v in values.items()]],
+                   capture_output=True, timeout=10, check=True)
+
+
+def session_env_stop(env):
+    """仅清理归属本工具的会话代理变量；他人手动设置的同名校验值不动。"""
+    conf = session_env_conf_path()
+    owned = conf.exists()
+    if not owned and session_env_available():
+        proxy = f'http://127.0.0.1:{env["MIXED_PORT"]}'
+        out = subprocess.run(['systemctl', '--user', 'show-environment'],
+                             capture_output=True, text=True, timeout=5).stdout
+        owned = f'HTTPS_PROXY={proxy}' in out.splitlines()
+    if not owned:
+        return
+    conf.unlink(missing_ok=True)
+    if session_env_available():
+        subprocess.run(['systemctl', '--user', 'unset-environment', *SESSION_ENV_KEYS],
+                       capture_output=True, timeout=10)
+
+
 def start(env):
     path = snapshot_path(env)
     record = json.loads(path.read_text()) if path.exists() else {'before': current()}
@@ -46,6 +119,7 @@ def start(env):
         record['phase'] = 'active'
         private_write(path, json.dumps(record))
         private_write(Path(env['INSTALL_HOME']) / 'proxy-enabled', 'enabled\n')
+        session_env_start(env)
     except (OSError, ValueError, subprocess.SubprocessError):
         stop(env)
         raise
@@ -63,6 +137,7 @@ def core_owns_port(env):
 
 
 def stop(env, clear_intent=True):
+    session_env_stop(env)
     had_intent = (Path(env['INSTALL_HOME']) / 'proxy-enabled').exists()
     if clear_intent:
         (Path(env['INSTALL_HOME']) / 'proxy-enabled').unlink(missing_ok=True)
