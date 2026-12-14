@@ -27,9 +27,9 @@
 
 [实时日志预览](docs/images/logs.png) · [深色节点页预览](docs/images/nodes-dark.png)
 
-## Google Antigravity（0.4.5~preview1）
+## Google Antigravity（0.4.5）
 
-此功能随当前源码提供，正式版 0.4.4 尚未包含。使用预览版时，请按下方源码构建步骤生成安装包。
+正式版 0.4.5 已包含该功能，从 releases/latest 下载安装包即可使用。
 
 ![代理网站与 Google Antigravity 开关](docs/images/websites.png)
 
@@ -43,14 +43,14 @@
 
 图片显示异常时，可下载[图片内嵌的 HTML 教程](docs/team-onboarding.html)，用浏览器直接打开。
 
-当前正式版为 **0.4.4**。普通用户请从[最新正式版本](https://github.com/iswangyifan/openai-proxy-kit/releases/latest)下载 `.deb` 安装包和 `SHA256SUMS`；该入口后续始终指向最新正式安装包。已有用户使用同一安装命令升级。
+当前正式版为 **0.4.5**。普通用户请从[最新正式版本](https://github.com/iswangyifan/openai-proxy-kit/releases/latest)下载 `.deb` 安装包和 `SHA256SUMS`；该入口后续始终指向最新正式安装包。已有用户使用同一安装命令升级。
 
 在文件实际下载目录打开终端。`./` 表示终端当前目录，并不表示项目目录；仅克隆源码不会得到安装包。
 
 ```bash
-ls -lh ./openai-proxy-kit_0.4.4_amd64.deb &&
+ls -lh ./openai-proxy-kit_0.4.5_amd64.deb &&
 sha256sum --ignore-missing -c SHA256SUMS &&
-sudo apt install ./openai-proxy-kit_0.4.4_amd64.deb &&
+sudo apt install ./openai-proxy-kit_0.4.5_amd64.deb &&
 openai-proxy-kit
 ```
 

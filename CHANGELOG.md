@@ -1,17 +1,14 @@
 # 变更记录
 
-## 0.4.5~preview2 — 会话级代理环境注入
-
-- 系统代理开启时同步把代理变量写入用户会话环境（systemd 用户管理器 + environment.d 持久化），覆盖 dock/菜单/应用自重启等不读系统代理的后端进程启动路径，关闭时按归属清理。
-- 修复 Antigravity 等 Go/Electron 后端在非启动器路径拉起时直连 Google 超时（loadCodeAssist/oauth2 token 交换 context deadline exceeded）。
-- no_proxy 基线首次开启时持久化，保证 GUI 与终端入口注入一致；无 systemd 用户会话时静默跳过；他人手动设置的同名变量不受影响。
-- 新增 tests/test_session_env.py 回归（注入内容、基线复用、归属判定、残留清理、无会话降级）。
-
-## 0.4.5~preview1 — Google Antigravity 与控制台界面
+## 0.4.5 — Google Antigravity 与会话级代理环境注入
 
 - 新增 Google Antigravity 分流预设、Google 登录端点检测和桌面启动器识别。
 - 合并共用登录域名的规则，Antigravity 和 YouTube 任一启用时均可代理 Google 登录，保留自定义直连优先级。
 - 调整仪表盘和浅深色主题，统一服务开关与检测结果的布局。
+- 系统代理开启时同步把代理变量写入用户会话环境（systemd 用户管理器 + environment.d 持久化），覆盖 dock/菜单/应用自重启等不读系统代理的后端进程启动路径，关闭时按归属清理。
+- 修复 Antigravity 等 Go/Electron 后端在非启动器路径拉起时直连 Google 超时（loadCodeAssist/oauth2 token 交换 context deadline exceeded）。
+- no_proxy 基线首次开启时持久化，保证 GUI 与终端入口注入一致；无 systemd 用户会话时静默跳过；他人手动设置的同名变量不受影响。
+- 新增 tests/test_session_env.py 回归（注入内容、基线复用、归属判定、残留清理、无会话降级）。
 
 ## 0.4.4 — 公司内网站点直连
 
