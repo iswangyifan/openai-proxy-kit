@@ -108,7 +108,7 @@ class MainWindow(Adw.ApplicationWindow):
     def _sidebar(self):
         logo = Gtk.Image.new_from_file(str(ASSETS / 'icons/openai-proxy-kit.svg'))
         logo.set_pixel_size(38)
-        brand = box(logo, box(label('Proxy Kit', 'brand'), label('Codex / ChatGPT', 'brand-note'), spacing=3),
+        brand = box(logo, box(label('Proxy Kit', 'brand'), label('应用与网络分流', 'brand-note'), spacing=3),
                     vertical=False, spacing=10)
         self.nav = Gtk.ListBox(selection_mode=Gtk.SelectionMode.SINGLE, vexpand=True)
         self.pages = ['overview', 'nodes', 'websites', 'logs', 'tools']
@@ -127,13 +127,13 @@ class MainWindow(Adw.ApplicationWindow):
         return sidebar
 
     def _page(self, key, title, subtitle):
-        content = box(label(title, 'page-title'), label(subtitle, 'page-subtitle', True), spacing=16,
+        content = box(box(label(title, 'page-title'), label(subtitle, 'page-subtitle', True), spacing=4), spacing=16,
                       css_classes=['content'])
         self.stack.add_named(Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER, child=content), key)
         return content
 
     def _overview_page(self):
-        page = self._page('overview', '仪表盘', '代理状态、当前节点与桌面应用配置，一处查看。')
+        page = self._page('overview', '仪表盘', '查看本机连接，管理代理节点和应用分流。')
         self.state_pill = label('正在读取', 'pill')
         self.state_pill.set_halign(Gtk.Align.START)
         self.state_title = label('正在读取状态', 'state-title')
@@ -175,7 +175,8 @@ class MainWindow(Adw.ApplicationWindow):
                          button('管理节点', lambda *_: self.show_page('nodes'), 'go-next-symbolic'))
         self.apps_value = label('—', 'value')
         apps = card('应用代理配置', 'application-x-executable-symbolic', self.apps_value,
-                    label('已运行的应用不会自动更新代理环境变量，必要时请完全退出后重新打开。', 'detail', True))
+                    label('启动器变更后，请完全退出应用并从菜单重新打开。', 'detail', True),
+                    button('管理代理网站', lambda *_: self.show_page('websites'), 'go-next-symbolic'))
         grid = Gtk.Grid(column_spacing=16, row_spacing=16, column_homogeneous=True)
         grid.attach(node_card, 0, 0, 1, 1)
         grid.attach(apps, 1, 0, 1, 1)
@@ -225,16 +226,19 @@ class MainWindow(Adw.ApplicationWindow):
         page.append(label('仅保留最近 1200 条。离开日志页或隐藏窗口会停止读取；清空视图不删除系统日志。', 'detail', True))
 
     def _websites_page(self):
-        page = self._page('websites', '代理网站', '选择哪些网站使用代理，其余流量保持直连。')
+        page = self._page('websites', '代理网站', '启用的服务共用当前节点，其他流量默认直连。')
         self.site_dirty, self.site_loading = False, False
         self.website_switches, self.website_results = {}, {}
         rows = []
         for key, title, detail in (
-                ('openai', 'OpenAI / ChatGPT', '默认启用；自动选节点仍以 OpenAI 探测为依据。'),
-                ('github', 'GitHub', '网页、API、代码资源、发布下载与 GitHub Pages。'),
-                ('youtube', 'YouTube', '网页、视频和图片资源；不代理全部 Google 服务。')):
+                ('openai', 'OpenAI / ChatGPT', '自动选节点依据 OpenAI 检测结果。'),
+                ('antigravity', 'Google Antigravity', 'Google 登录、授权与代码助手服务。'),
+                ('github', 'GitHub', '代码、API、发布下载与 Pages。'),
+                ('youtube', 'YouTube', '视频、图片与 Google 登录。')):
             result = label('未检测', 'detail', True)
-            result.set_size_request(170, -1)
+            result.set_size_request(128, -1)
+            result.set_max_width_chars(16)
+            result.set_xalign(1)
             self.website_results[key] = result
             if key == 'openai':
                 control = label('始终启用', 'pill')
@@ -245,9 +249,15 @@ class MainWindow(Adw.ApplicationWindow):
                 control.connect('notify::active', self._site_edited)
                 self.website_switches[key] = control
             text = box(label(title, 'section-title'), label(detail, 'detail', True), spacing=5, hexpand=True)
-            rows.append(box(text, result, control, vertical=False, spacing=16))
-        page.append(card('网站分流', 'web-browser-symbolic', *rows,
-            label('这些网站共用“代理节点”页中的当前节点。保存后只影响新连接，已经打开的页面可能需要重新加载。', 'detail', True)))
+            if rows:
+                rows.append(Gtk.Separator())
+            slot = box(control, halign=Gtk.Align.END, valign=Gtk.Align.CENTER)
+            slot.set_size_request(76, -1)
+            control.set_halign(Gtk.Align.END)
+            rows.append(box(text, result, slot, vertical=False, spacing=12))
+        page.append(box(*rows, spacing=11, css_classes=['surface', 'services']))
+        page.append(label('保存后对新连接生效。启用 Antigravity 后请重启应用。它与 YouTube 共用 Google 登录域名。',
+                          'detail', True))
         self.website_domains = Gtk.TextView(wrap_mode=Gtk.WrapMode.WORD_CHAR, monospace=True,
                                            top_margin=12, bottom_margin=12, left_margin=12, right_margin=12)
         self.website_domains.set_tooltip_text('每行一个公开域名或网址，自动提取域名；公司内网请填下方直连名单')
@@ -421,7 +431,7 @@ class MainWindow(Adw.ApplicationWindow):
             self.configure_btn))
         self.desktop_switch = Gtk.Switch(active=False, valign=Gtk.Align.CENTER)
         candidates = sorted(p.name for p in Path('/usr/share/applications').glob('*.desktop')
-                            if any(x in p.name.lower() for x in ('code', 'chatgpt', 'cursor')))
+                            if any(x in p.name.lower() for x in ('code', 'chatgpt', 'cursor', 'antigravity')))
         page.append(card('应用启动器适配（可选）', 'application-x-executable-symbolic',
             box(label('首次配置时适配下列应用'), self.desktop_switch, vertical=False),
             label('、'.join(candidates) or '未发现候选应用', 'detail', True),
@@ -502,8 +512,10 @@ class MainWindow(Adw.ApplicationWindow):
         self.app.logs.clear()
         self.toast('已清空当前视图，系统日志保留')
 
-    def toast(self, text):
-        self.overlay.add_toast(Adw.Toast.new(text))
+    def toast(self, text, timeout=5):
+        toast = Adw.Toast.new(text)
+        toast.set_timeout(timeout)
+        self.overlay.add_toast(toast)
 
     def apply_status(self, status):
         phase = 'busy' if self.app.busy else status.get('phase', 'partial')
@@ -557,6 +569,7 @@ class MainWindow(Adw.ApplicationWindow):
         self.website_save.set_sensitive(not self.app.busy)
         self.website_check.set_sensitive(not self.app.busy and not self.site_dirty and status.get('running', False))
         self.website_domains.set_editable(not self.app.busy)
+        self.website_direct_domains.set_editable(not self.app.busy)
         for control in self.website_switches.values():
             control.set_sensitive(not self.app.busy)
         self._render_openai(status)
@@ -620,7 +633,7 @@ class MainWindow(Adw.ApplicationWindow):
             self.delay_cache = result
             self._update_nodes(self.app.status)
             count = sum(item['ok'] is True for item in result['results'].values())
-            self.toast(f'ChatGPT 检测完成：{count} / {len(result["results"])} 个公开端点可达')
+            self.toast(f'ChatGPT 检测完成：{count} / {len(result["results"])} 个公开端点可达', timeout=2)
         self.app.task(check_nodes, finished, '正在逐节点检测 ChatGPT 公开端点…')
 
     def open_panel(self, *_):

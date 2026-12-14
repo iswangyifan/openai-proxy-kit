@@ -310,7 +310,7 @@ install_desktop_inject() {
     for f in "$sys_apps"/*.desktop; do
         [ -f "$f" ] || continue
         case "$(basename "$f")" in
-            *code*|*Code*|*chatgpt*|*ChatGPT*|*cursor*|*Cursor*) candidates+=("$f") ;;
+            *code*|*Code*|*chatgpt*|*ChatGPT*|*cursor*|*Cursor*|*antigravity*|*Antigravity*) candidates+=("$f") ;;
         esac
     done
     [ ${#candidates[@]} -gt 0 ] || { info "未发现候选应用（可稍后运行: ./install.sh desktop）"; return; }

@@ -2,6 +2,8 @@
 
 适用于 **openai-proxy-kit 0.4.4、Ubuntu 24.04 / GNOME / amd64**。GNOME 是桌面环境，amd64 对应常见 Intel / AMD 64 位电脑。其他系统与桌面暂未验收。
 
+本文以正式版 0.4.4 为例。截图中的 Google Antigravity 开关从 0.4.5~preview1 起提供，预览版需从源码构建。
+
 第一次使用，请按第 1～6 步完成。已经看到灰色订阅框和“升级内置控制器”按钮的用户，先看[第 7 步](#第-7-步已有配置如何更新或更换订阅)。
 
 **看不到图片？** 可下载[图片内嵌的完整 HTML 版](team-onboarding.html)，用浏览器打开；无需另外下载图片文件夹。GitHub 上请阅读文档预览，而不是 `Code` / `Raw` 源码视图。
@@ -84,7 +86,7 @@ sudo apt install ./openai-proxy-kit_0.4.4_amd64.deb
 如果安装包是维护者在源码目录构建的，应在**项目根目录**使用：
 
 ```bash
-sudo apt install ./dist/openai-proxy-kit_0.4.4_amd64.deb
+sudo apt install "./dist/openai-proxy-kit_$(cat VERSION)_amd64.deb"
 ```
 
 也可以使用安装包的绝对路径；不要把别人的电脑路径原样复制到自己电脑上。
@@ -200,16 +202,18 @@ command -v openai-proxy-kit
 
 **本步完成标志：** 可以看到当前节点；如手动选择其他节点，能得到切换结果。
 
-### 5.1 增加 GitHub、YouTube 或其他网站
+### 5.1 选择代理网站和内网直连网站
 
 1. 点击左侧 **代理网站**。
-2. 打开 GitHub 或 YouTube 旁的开关。OpenAI / ChatGPT 保持默认启用。
-3. 如需其他网站，在“自定义域名”中每行填写一个域名，例如 `example.com`。不要填 `https://`、端口、路径、IP 或 `*`，子域名会自动覆盖。
+2. 按需打开 GitHub、YouTube 或 Google Antigravity 旁的开关。OpenAI / ChatGPT 保持默认启用。
+3. 在“自定义代理网站”或“内网直连网站”中每行填一个域名或完整 HTTP(S) 网址。保存时只保留域名，同时匹配子域。内网直连优先。
 4. 点击 **保存并应用**，等待页面显示保存结果。设置不会因更新订阅或升级软件而丢失。
 5. 代理开启时，可点击 **检测已启用网站**，分别查看公开端点结果。尚未配置订阅或代理关闭时，可以先保存，开启后再检测。
 6. 回到目标应用验证，已经打开的网页或连接可能需要刷新。
 
-![代理网站：勾选 GitHub、YouTube，输入自定义域名并保存](images/websites.png)
+**使用 Antigravity 时**，保存后完全退出应用，从应用菜单重新打开。点击“检测已启用网站”可检查 Google 登录端点。登录授权和模型对话需要在应用中分别确认。若应用未使用系统代理，请参考 [Antigravity 启动器设置](website-routing.md)。
+
+![预览版代理网站页面，含 Google Antigravity、GitHub 和 YouTube 开关](images/websites.png)
 
 各网站共用当前节点。检测不触发节点切换，也不保证登录或视频播放一定成功；自定义域名需自行访问验证。该规则只作用于进入本工具代理的流量，SSH 或未使用系统代理的终端应用不会被自动接管。详细范围见[代理网站说明](website-routing.md)。
 

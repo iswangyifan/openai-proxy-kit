@@ -1,6 +1,6 @@
 # openai-proxy-kit
 
-面向 Linux 开发者的 **Codex / ChatGPT 代理控制台**：一键启停、原生 GUI、状态托盘与实时日志，方便在 AI 服务访问和公司内网直连之间切换。
+面向 Linux 开发者的 **Codex / ChatGPT / Google Antigravity 代理控制台**：一键启停、原生 GUI、状态托盘与实时日志，方便在 AI 服务访问和公司内网直连之间切换。
 
 控制台、桌面集成和路由引擎由本项目开发，基于 GTK4 / libadwaita 提供原生界面。发行包内置 mihomo 代理核心，路由策略复用系统 Python，**使用者无需安装 Node.js、Git，也无需克隆或保留独立 controller 源码目录**。
 
@@ -23,9 +23,19 @@
 - **首次配置与旧部署适配**：GUI 输入订阅进行配置；已有安装可切换到内置控制器，复用原有端口与 unit 名。
 - **桌面应用适配**：为选定应用的用户级启动器配置代理环境变量，支持停用和恢复。
 - **链路诊断**：检查服务、端口、代理组、连通性、系统代理与指定进程环境变量。
-- **代理网站**：按需勾选 GitHub、YouTube，区分自定义代理网站和内网直连网站；支持粘贴完整网址，设置随用户保存，并可检测各预设的公开端点。
+- **代理网站**：按需勾选 Google Antigravity、GitHub、YouTube，区分自定义代理网站和内网直连网站；支持粘贴完整网址，设置随用户保存，并可检测各预设的公开端点。
 
 [实时日志预览](docs/images/logs.png) · [深色节点页预览](docs/images/nodes-dark.png)
+
+## Google Antigravity（0.4.5~preview1）
+
+此功能随当前源码提供，正式版 0.4.4 尚未包含。使用预览版时，请按下方源码构建步骤生成安装包。
+
+![代理网站与 Google Antigravity 开关](docs/images/websites.png)
+
+在“代理网站”打开 **Google Antigravity**，点击“保存并应用”，开启代理后完全退出应用，再从应用菜单重新打开。需要代理环境变量时，可在首次配置时启用启动器适配，已有安装可运行 `bash /usr/lib/openai-proxy-kit/install.sh desktop` 并选择 Antigravity。
+
+预设默认关闭，仅覆盖指定的 Google 登录、静态资源和代码助手域名。与 YouTube 共用的登录域名在任一预设开启时走代理，内网直连名单仍优先。“检测已启用网站”只检查 Google 登录服务的公开配置，不验证账号权限、模型请求或企业 SSO。自动选节点仍依据 OpenAI 检测结果。详见[域名范围与验证方法](docs/website-routing.md)。
 
 ## 安装与使用
 
@@ -44,7 +54,7 @@ sudo apt install ./openai-proxy-kit_0.4.4_amd64.deb &&
 openai-proxy-kit
 ```
 
-如果安装包由本项目构建生成，请在**项目根目录**执行 `sudo apt install ./dist/openai-proxy-kit_0.4.4_amd64.deb`。也可将命令中的路径替换为安装包的绝对路径。
+如果安装包由本项目构建生成，请在**项目根目录**执行 `sudo apt install "./dist/openai-proxy-kit_$(cat VERSION)_amd64.deb"`。也可将命令中的路径替换为安装包的绝对路径。
 
 出现“不支持的文件”时，先检查文件是否存在；安装未成功时不会出现 `openai-proxy-kit` 命令。
 
@@ -64,7 +74,7 @@ openai-proxy-kit diagnose       # 链路诊断
 
 ## 使用边界
 
-- 默认 OpenAI 相关域名走代理；可在“代理网站”增加 GitHub、YouTube 或自定义域名，其余直连。不启用 TUN、不修改系统 DNS，也不保证所有企业内网/VPN 环境兼容。
+- 默认 OpenAI 相关域名走代理；可在“代理网站”增加 Google Antigravity、GitHub、YouTube 或自定义域名，其余直连。不启用 TUN、不修改系统 DNS，也不保证所有企业内网/VPN 环境兼容。
 - 启停修改启动器配置，不会更新已经运行的应用进程；VSCode / ChatGPT 可能需要完全退出后重新启动。
 - `start` 恢复 rule 规则代理和组件自启动；日常 `stop` 将磁盘与运行模式切为 direct，保留核心运行及自启，并停止 controller/guard、恢复系统代理与启动器。direct 配置同时持久化 `dns.enable=false`，让经 7890 的直连也使用系统 resolver；rule 恢复 `dns.enable=true`。需要彻底释放端口时，仅在维护或清理场景使用 `full-stop`。
 - 节点延迟和路径探测不能保证账号登录或业务请求成功。

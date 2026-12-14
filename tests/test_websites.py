@@ -20,6 +20,22 @@ from route_model import write_probe_map
 
 
 class WebsiteTests(unittest.TestCase):
+    def test_shared_google_login(self):
+        config = {'proxy-groups': [{'name': 'Test'}], 'rules': []}
+        for enabled in (['antigravity'], ['youtube'], ['youtube', 'antigravity'], []):
+            rules = websites.merge_rules(config, {'enabled': enabled}, 'Test')['rules']
+            for domain, active in [('accounts.google.com', bool(enabled)),
+                                   ('oauth2.googleapis.com', 'antigravity' in enabled),
+                                   ('youtube.com', 'youtube' in enabled)]:
+                prefix = f'DOMAIN-SUFFIX,{domain},'
+                self.assertEqual([r for r in rules if r.startswith(prefix)],
+                                 [prefix + ('Test' if active else 'DIRECT')])
+            self.assertNotIn('DOMAIN-SUFFIX,googleapis.com,Test', rules)
+        rules = websites.merge_rules(config, {'enabled': ['antigravity'],
+                                              'direct_domains': ['accounts.google.com']}, 'Test')['rules']
+        self.assertLess(rules.index('DOMAIN-SUFFIX,accounts.google.com,DIRECT'),
+                        rules.index('DOMAIN-SUFFIX,accounts.google.com,Test'))
+
     def fixture(self, folder):
         folder = Path(folder)
         conf = folder / 'conf'
@@ -304,12 +320,15 @@ class WebsiteTests(unittest.TestCase):
                 self.assertEqual(args[args.index('--proxy')+1], 'http://127.0.0.1:2')
                 self.assertEqual(args[args.index('--proto')+1], '=https')
                 body = Path(args[args.index('--output')+1])
-                body.write_text('{"ssh_key_fingerprints":{}}' if 'api.github.com' in args[-1] else 'User-agent: *\n')
+                if 'accounts.google.com' in args[-1]:
+                    body.write_text('{"issuer":"https://accounts.google.com"}')
+                else:
+                    body.write_text('{"ssh_key_fingerprints":{}}' if 'api.github.com' in args[-1] else 'User-agent: *\n')
                 return subprocess.CompletedProcess(args, 0, '200', '')
             with patch.object(websites, 'assert_owner'), patch.object(websites, 'api', return_value={'now':'A'}) as api, \
                  patch.object(websites.subprocess, 'run', side_effect=curl), \
                  patch('route_engine.CurlProbe', return_value=lambda _: Evidence(True, 1)):
-                result = websites.probe_services(env, {'enabled':['github','youtube']})
+                result = websites.probe_services(env, {'enabled':['github','youtube','antigravity']})
                 self.assertTrue(all(row['ok'] for row in result.values()))
                 self.assertTrue(all(len(call.args)==2 for call in api.call_args_list), '检测不能写入API')
             with patch.object(websites, 'assert_owner'), patch.object(websites, 'api', side_effect=[{'now':'A'},{'now':'B'}]), \
@@ -340,19 +359,22 @@ class WebsiteTests(unittest.TestCase):
             try:
                 for _ in range(40):
                     try:
-                        websites.api(env, '/version')
+                        # 管理接口启动时，代理组可能还未加载。
+                        websites.api(env, '/proxies/Test')
                         break
                     except OSError:
                         time.sleep(.1)
                 websites.api(env, '/proxies/Test', {'name': 'B'})
                 with patch.object(websites.subprocess, 'run', side_effect=commands):
-                    result = websites.apply_profile(env, {'enabled': ['github', 'youtube'], 'domains': ['extra.example'],
+                    result = websites.apply_profile(env, {'enabled': ['github', 'youtube', 'antigravity'], 'domains': ['extra.example'],
                                                           'direct_domains': ['https://corp.example/packages']})
                 self.assertTrue(result['live'])
                 self.assertEqual(websites.api(env, '/configs')['mode'], 'direct', '网站热重载必须保持 direct')
                 self.assertIsNone(process.poll(), '热重载不能重启核心进程')
                 rules = websites.api(env, '/rules')['rules']
                 self.assertTrue(any(r.get('payload') == 'github.com' and r.get('proxy') == 'Test' for r in rules))
+                self.assertTrue(any(r.get('payload') == 'cloudcode-pa.googleapis.com' and
+                                    r.get('proxy') == 'Test' for r in rules))
                 self.assertTrue(any(r.get('payload') == 'googlevideo.com' for r in rules))
                 self.assertTrue(any(r.get('payload') == 'corp.example' and r.get('proxy') == 'DIRECT' for r in rules))
                 self.assertEqual(websites.api(env, '/proxies/Test')['now'], 'B')

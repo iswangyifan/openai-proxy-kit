@@ -19,6 +19,10 @@ from kit_state import load as load_state, private_write
 from route_model import write_probe_map
 
 PRESETS = {
+    'antigravity': ('antigravity.google', 'antigravity.google.com', 'accounts.google.com',
+                    'oauth2.googleapis.com', 'openidconnect.googleapis.com', 'www.gstatic.com',
+                    'ssl.gstatic.com', 'cloudcode-pa.googleapis.com', 'daily-cloudcode-pa.googleapis.com',
+                    'businessaicode.googleapis.com', 'clientaicode.googleapis.com', 'aicode.googleapis.com'),
     'github': ('github.com', 'githubusercontent.com', 'githubassets.com', 'github.io'),
     'youtube': ('youtube.com', 'youtu.be', 'youtube-nocookie.com', 'googlevideo.com',
                 'ytimg.com', 'ggpht.com', 'youtubei.googleapis.com',
@@ -132,8 +136,10 @@ def merge_rules(config, profile, group, previous=None):
             r not in PRIVATE_RULES and not r.startswith('MATCH,')]
     # 自定义域名独立生效，优先于预设关闭时添加的 DIRECT。
     additions = [f'DOMAIN-SUFFIX,{domain},{group}' for domain in profile['domains']]
-    additions += [f'DOMAIN-SUFFIX,{domain},{group if key in profile["enabled"] else "DIRECT"}'
-                  for key, domains in PRESETS.items() for domain in domains]
+    # Google 登录由多个预设共享，任一启用即走代理，每个域名只生成一条预设规则。
+    enabled = {domain for key in profile['enabled'] for domain in PRESETS[key]}
+    additions += [f'DOMAIN-SUFFIX,{domain},{group if domain in enabled else "DIRECT"}'
+                  for domain in sorted(managed)]
     # kit 管理的域名优先于保留的旧规则；其余流量仍默认直连。
     mandatory = [f'DOMAIN-SUFFIX,{domain},{group}' for domain in OPENAI_DOMAINS]
     direct = [f'DOMAIN-SUFFIX,{domain},DIRECT' for domain in profile['direct_domains']]
@@ -280,7 +286,10 @@ def probe_services(env, profile):
     result = {}
     evidence = CurlProbe()(proxy)
     result['openai'] = {'ok': evidence.ok, 'detail': '公开端点可达' if evidence.ok else '公开端点检测失败'}
-    for key, url in (('github', 'https://api.github.com/meta'), ('youtube', 'https://www.youtube.com/robots.txt')):
+    for key, url in (
+            ('antigravity', 'https://accounts.google.com/.well-known/openid-configuration'),
+            ('github', 'https://api.github.com/meta'),
+            ('youtube', 'https://www.youtube.com/robots.txt')):
         if key not in profile['enabled']:
             result[key] = {'ok': None, 'detail': '预设未启用'}
             continue
@@ -295,9 +304,15 @@ def probe_services(env, profile):
                 code = request.stdout.strip()
                 content = body.read_bytes() if body.exists() else b''
                 ok = not request.returncode and code == '200' and bool(content)
-                if ok:
-                    ok = (isinstance(json.loads(content), dict) and 'ssh_key_fingerprints' in json.loads(content)) if key == 'github' else b'user-agent:' in content.lower()
-                result[key] = {'ok': ok, 'detail': (f'公开端点可达 · {time.monotonic()-start:.1f}s' if ok else
+                if ok and key == 'youtube':
+                    ok = b'user-agent:' in content.lower()
+                elif ok:
+                    data = json.loads(content)
+                    ok = isinstance(data, dict) and (
+                        data.get('issuer') == 'https://accounts.google.com' if key == 'antigravity'
+                        else 'ssh_key_fingerprints' in data)
+                endpoint = 'Google 登录端点' if key == 'antigravity' else '公开端点'
+                result[key] = {'ok': ok, 'detail': (f'{endpoint}可达 · {time.monotonic()-start:.1f}s' if ok else
                                '连接失败' if request.returncode else 'HTTP ' + code + ' 或响应不符合预期')}
             except (OSError, ValueError, subprocess.SubprocessError):
                 result[key] = {'ok': False, 'detail': '连接失败或响应无效'}

@@ -315,7 +315,7 @@ def main():
 
     if args.action == "scan":
         print("常见候选（/usr/share/applications 下含 Exec 的）:")
-        known = ["code.desktop", "code_code.desktop", "chatgpt.desktop",
+        known = ["antigravity.desktop", "antigravity-url-handler.desktop", "code.desktop", "code_code.desktop", "chatgpt.desktop",
                  "com.microsoft.VSCode.desktop", "com.microsoft.VSCode.UrlHandler.desktop"]
         sys_apps = Path("/usr/share/applications")
         for name in known:

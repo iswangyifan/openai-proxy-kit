@@ -189,6 +189,7 @@ def narrow_nodes():
         gui.runtime.refresh_config()
         app.style.set_color_scheme(Adw.ColorScheme.FORCE_LIGHT)
         app.window.show_page('websites')
+        app.window.website_switches['antigravity'].set_active(True)
         app.window.website_switches['github'].set_active(True)
         app.window.website_domains.get_buffer().set_text(' EXTRA.example. ')
         app.window.website_direct_domains.get_buffer().set_text('https://work.example/runtime/packages\nwork.lan')
@@ -209,7 +210,7 @@ def website_saved():
         assert profile.exists(), '保存按钮必须写入真实的私有设置文件'
         assert profile.stat().st_mode & 0o777 == 0o600
         value = json.loads(profile.read_text())
-        assert value['enabled'] == ['github'] and value['domains'] == ['extra.example']
+        assert value['enabled'] == ['antigravity', 'github'] and value['domains'] == ['extra.example']
         assert value['direct_domains'] == ['work.example', 'work.lan']
         assert not app.window.site_dirty
         assert not app.window.website_check.get_sensitive(), '配置订阅前不可检测'
@@ -247,6 +248,7 @@ def website_capture():
         app._publish()
         gui.runtime.check_websites = Mock(return_value={
             'openai': {'ok': True, 'detail': '公开端点可达'},
+            'antigravity': {'ok': True, 'detail': 'Google 登录端点可达'},
             'github': {'ok': False, 'detail': 'HTTP 403 或响应不符合预期'},
             'youtube': {'ok': None, 'detail': '预设未启用'}})
         app.window.website_check.emit('clicked')
@@ -264,6 +266,7 @@ def website_detected():
     try:
         active = app.status
         assert app.window.website_results['openai'].get_text() == '公开端点可达'
+        assert 'Google 登录端点可达' in app.window.website_results['antigravity'].get_text()
         assert '403' in app.window.website_results['github'].get_text()
         assert app.window.website_results['youtube'].get_text() == '预设未启用'
         assert app.window.website_save.get_sensitive()

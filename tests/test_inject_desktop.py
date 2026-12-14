@@ -22,6 +22,24 @@ class Args:
 
 
 class InjectDesktopTests(unittest.TestCase):
+    def test_antigravity_preserves_login_callback(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = root / 'antigravity.desktop'
+            original = ('[Desktop Entry]\nExec=/opt/Antigravity/antigravity %U\n'
+                        'MimeType=x-scheme-handler/antigravity;\n')
+            source.write_text(original)
+            apps, backup = root / 'apps', root / 'backup'
+            apps.mkdir()
+            manifest = {'injected': {}}
+            inject_desktop.do_inject(Args(), source, PROXY, apps, backup, manifest)
+            target = apps / source.name
+            self.assertIn('HTTPS_PROXY=' + PROXY, target.read_text())
+            self.assertIn('/opt/Antigravity/antigravity %U\nMimeType=x-scheme-handler/antigravity;', target.read_text())
+            inject_desktop.do_disable(apps, backup, manifest)
+            self.assertFalse(target.exists())
+            self.assertEqual(source.read_text(), original)
+
     def test_active_legacy_upgrade_preserves_ownership_and_exact_restore(self):
         for mode in ('in_place', 'override', 'generated'):
             with self.subTest(mode=mode), tempfile.TemporaryDirectory() as tmp:

@@ -1,6 +1,6 @@
 # 代理网站与检测范围
 
-在左侧“代理网站”中勾选 GitHub、YouTube，或填写下面两类名单，点击“保存并应用”。无需修改安装目录的规则模板，也无需重新下载订阅。
+在左侧“代理网站”中勾选 Google Antigravity（0.4.5~preview1 起）、GitHub、YouTube，或填写下面两类名单，点击“保存并应用”。无需修改安装目录的规则模板，也无需重新下载订阅。
 
 | 输入区域 | 作用 |
 | --- | --- |
@@ -23,6 +23,16 @@
 
 ## 预设范围
 
+Google Antigravity 预设默认关闭，覆盖以下域名及其子域。
+
+| 用途 | 域名 |
+| --- | --- |
+| 官网与应用 | `antigravity.google`、`antigravity.google.com` |
+| Google 登录与资源 | `accounts.google.com`、`oauth2.googleapis.com`、`openidconnect.googleapis.com`、`www.gstatic.com`、`ssl.gstatic.com` |
+| 代码助手 | `cloudcode-pa.googleapis.com`、`daily-cloudcode-pa.googleapis.com`、`businessaicode.googleapis.com`、`clientaicode.googleapis.com`、`aicode.googleapis.com` |
+
+Antigravity 和 YouTube 共用 `accounts.google.com`。只要其中一个开关打开，登录域名就走当前节点。自定义直连规则仍优先。规则按域名匹配，其他应用访问同一域名也会受影响。
+
 GitHub 预设包含 `github.com`、`githubusercontent.com`、`githubassets.com`、`github.io` 及其子域，覆盖常见网页、API、资源和 Pages。
 
 YouTube 预设包含 `youtube.com`、`youtu.be`、`youtube-nocookie.com`、`googlevideo.com`、`ytimg.com`、`ggpht.com`，以及部分 YouTube API、登录和资源主机名。不代理整个 `google.com`、`googleapis.com` 或所有 Google 服务。
@@ -36,6 +46,7 @@ YouTube 预设包含 `youtube.com`、`youtu.be`、`youtube-nocookie.com`、`goog
 | 预设 | 检测目标与判据 |
 | --- | --- |
 | OpenAI / ChatGPT | ChatGPT 的 trace、robots 公开端点，检查 HTTP 状态和响应语义。 |
+| Google Antigravity | `https://accounts.google.com/.well-known/openid-configuration`，检查 HTTP 200 和 JSON 中的 `issuer` 是否为 `https://accounts.google.com`。 |
 | GitHub | `https://api.github.com/meta`，检查 HTTP 200 和预期 JSON 字段。 |
 | YouTube | `https://www.youtube.com/robots.txt`，检查 HTTP 200 和 robots 响应。 |
 
@@ -49,7 +60,13 @@ YouTube 预设包含 `youtube.com`、`youtu.be`、`youtube-nocookie.com`、`goog
 
 高级用户可执行 `openai-proxy-kit sites` 查看设置，或通过标准输入向 `openai-proxy-kit sites --apply` 提交设置。一般用户直接使用 GUI，不需要运行 sudo 或手工填写 API 密钥。
 
-## 本轮功能验证
+### Antigravity 启动器设置
+
+首次配置可以启用“应用启动器适配”。已安装预览版 deb 的用户可运行 `bash /usr/lib/openai-proxy-kit/install.sh desktop`，选择 `antigravity.desktop`，再完全退出并从应用菜单重新打开。启动器会保留登录回调所需的 URL 参数。浏览器也需要使用系统代理。
+
+在“代理节点 → 高级管理”中查看新连接的域名和代理链，确认登录或代码助手请求命中当前节点。公开端点检测只读取登录配置。要验证账号、企业 SSO 或模型权限，请在客户端完成对应操作。
+
+## 0.4.0 历史验证
 
 0.4.0 开发时现场执行 102 项单元测试、15 项脚本测试、2 项集成测试及 GTK 实窗检查。覆盖关闭状态保存、非法域名拒绝、配置校验失败不写入、热重载失败恢复、未完成事务重试、并发互斥和订阅更新/升级后保留设置。
 
