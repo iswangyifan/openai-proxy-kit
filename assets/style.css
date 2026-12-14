@@ -14,15 +14,15 @@ window.opk { background: #f8fafc; color: #0f172a; }
 .sidebar .footer { font-size: 11px; color: #64748b; }
 
 /* 主内容区 */
-.content { padding: 18px 26px 24px; }
-.page-title { font-size: 22px; font-weight: 700; color: #0f172a; }
+.content { padding: 14px 24px 18px; }
+.page-title { font-size: 20px; font-weight: 700; color: #0f172a; }
 .page-subtitle { color: #64748b; font-size: 12.5px; }
 
 /* 卡片与状态中枢 Hero */
-.surface { background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 16px 18px;
+.surface { background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 13px 16px;
            box-shadow: 0 1px 2px alpha(#0f172a, 0.04); }
 .hero { background: #ffffff; color: #0f172a; border: 1px solid #e2e8f0; border-left: 4px solid #94a3b8;
-        border-radius: 12px; padding: 18px 22px; box-shadow: 0 1px 3px alpha(#0f172a, 0.05); }
+        border-radius: 12px; padding: 15px 20px; box-shadow: 0 1px 3px alpha(#0f172a, 0.05); }
 .hero.hero-on { border-left-color: #059669; }
 .hero.hero-warn { border-left-color: #d97706; }
 .hero.hero-off { border-left-color: #94a3b8; }
@@ -60,13 +60,16 @@ window.opk { background: #f8fafc; color: #0f172a; }
 .power { background: #2563eb; color: #ffffff; border-radius: 9px; padding: 9px 16px; font-weight: 600; border: none; }
 .power:hover { background: #1d4ed8; }
 .power:disabled { opacity: 0.45; }
+.repair { background: #d97706; color: #ffffff; border-radius: 9px; padding: 9px 15px; font-weight: 600; border: none; }
+.repair:hover { background: #b45309; }
+.repair:disabled { opacity: 0.45; }
 .secondary { background: #ffffff; color: #0f172a; border: 1px solid #e2e8f0; border-radius: 8px;
-             padding: 7px 13px; font-weight: 500; }
+             padding: 6px 12px; font-weight: 500; }
 .secondary:hover { background: #f8fafc; border-color: #cbd5e1; }
 
 /* 快捷条与提示条 */
-.quick-bar { padding: 13px 18px; border-radius: 12px; }
-.notice { background: #eff6ff; color: #1e40af; border: 1px solid #dbeafe; border-radius: 10px; padding: 11px 14px; font-size: 12.5px; }
+.quick-bar { padding: 11px 16px; border-radius: 12px; }
+.notice { background: #eff6ff; color: #1e40af; border: 1px solid #dbeafe; border-radius: 10px; padding: 9px 13px; font-size: 12px; }
 
 /* 节点列表 */
 .nodes { background: transparent; }

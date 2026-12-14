@@ -294,6 +294,32 @@ Exec=/usr/bin/plain --literal NO_PROXY=argument
             inject_desktop.do_restore(target.parent, backup, manifest)
             self.assertEqual(target.read_text(), original)
 
+    def test_force_disable_backs_up_edited_launcher_and_clears_residue(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            system_src = root / 'system/antigravity.desktop'
+            user_apps = root / 'user-apps'
+            backup = root / 'backup'
+            system_src.parent.mkdir(parents=True)
+            user_apps.mkdir(parents=True)
+            system_src.write_text('[Desktop Entry]\nName=Antigravity\nExec=/opt/Antigravity/antigravity %U\n')
+            manifest = {'injected': {}}
+            inject_desktop.do_inject(Args(), system_src, 'http://127.0.0.1:7890', user_apps, backup, manifest)
+            target = user_apps / 'antigravity.desktop'
+            edited = target.read_text() + '# user tweaked\n'
+            target.write_text(edited)
+            # 默认停用保留被编辑文件
+            with self.assertRaises(SystemExit):
+                inject_desktop.do_disable(user_apps, backup, manifest)
+            self.assertTrue(target.exists())
+            # 强制一键修复先备份手动改动再清理残留
+            count = inject_desktop.do_disable(user_apps, backup, manifest, force=True)
+            self.assertEqual(count, 1)
+            self.assertFalse(target.exists())
+            manual_backup = backup / 'antigravity.desktop.manual-backup'
+            self.assertTrue(manual_backup.is_file())
+            self.assertEqual(manual_backup.read_text(), edited)
+
 
 if __name__ == '__main__':
     unittest.main()

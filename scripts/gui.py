@@ -127,7 +127,7 @@ class MainWindow(Adw.ApplicationWindow):
         return sidebar
 
     def _page(self, key, title, subtitle):
-        content = box(box(label(title, 'page-title'), label(subtitle, 'page-subtitle', True), spacing=4), spacing=16,
+        content = box(box(label(title, 'page-title'), label(subtitle, 'page-subtitle', True), spacing=3), spacing=12,
                       css_classes=['content'])
         self.stack.add_named(Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER, child=content), key)
         return content
@@ -140,12 +140,15 @@ class MainWindow(Adw.ApplicationWindow):
         self.state_detail = label('正在核对服务与系统代理配置。', 'detail', True)
         self.power_btn = button('开启代理', self.on_power_clicked, 'system-shutdown-symbolic', 'power')
         self.power_btn.set_halign(Gtk.Align.START)
+        self.repair_btn = button('一键修复', self.on_repair_clicked, 'emblem-ok-symbolic', 'repair')
+        self.repair_btn.set_tooltip_text('自动备份并清理残留启动器，将核心与系统代理恢复到干净状态')
+        self.repair_btn.set_visible(False)
         self.spinner = Gtk.Spinner()
         status_heading = box(self.state_title, self.state_pill, vertical=False, spacing=12)
         status_heading.set_valign(Gtk.Align.CENTER)
-        status_copy = box(status_heading, self.state_detail, spacing=8)
+        status_copy = box(status_heading, self.state_detail, spacing=6)
         status_copy.set_hexpand(True)
-        controls = box(self.power_btn, self.spinner, vertical=False, spacing=8)
+        controls = box(self.repair_btn, self.power_btn, self.spinner, vertical=False, spacing=8)
         controls.set_valign(Gtk.Align.CENTER)
         hero = box(status_copy, controls, vertical=False, spacing=20,
                    css_classes=['surface', 'hero'])
@@ -554,6 +557,8 @@ class MainWindow(Adw.ApplicationWindow):
         self.power_btn.set_child(box(Gtk.Image(icon_name='system-shutdown-symbolic'),
             Gtk.Label(label='关闭代理' if status.get('phase') in ('on', 'partial') else '开启代理'), vertical=False, spacing=8))
         self.power_btn.set_sensitive(not self.app.busy and status.get('installed', False))
+        self.repair_btn.set_visible(phase == 'partial' and not self.app.busy and status.get('installed', False))
+        self.repair_btn.set_sensitive(not self.app.busy and status.get('installed', False))
         self.spinner.set_spinning(self.app.busy)
         mode = status.get('sys_proxy', 'unknown')
         self.proxy_value.set_text('规则代理' if phase == 'on' else '需要检查' if phase == 'partial' else
@@ -642,6 +647,14 @@ class MainWindow(Adw.ApplicationWindow):
 
     def on_power_clicked(self, *_):
         self.app.switch(self.app.status.get('phase') not in ('on', 'partial'))
+
+    def on_repair_clicked(self, *_):
+        if self.app.busy:
+            return
+        def finished(result):
+            self.app.record_result(result, '一键修复')
+            self.toast('已修复异常状态，可重新开启代理' if result.returncode == 0 else '修复未完成，请查看实时日志')
+        self.app.task(runtime.run_repair, finished, '正在一键修复异常状态…')
 
     def on_node_activated(self, _list, row):
         def finished(ok):

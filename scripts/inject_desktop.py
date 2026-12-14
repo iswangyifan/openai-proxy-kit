@@ -238,8 +238,8 @@ def do_inject(args, src: Path, proxy: str, user_apps: Path, backup_dir: Path, ma
           f"{'（用户级覆盖）' if not in_place else '（原地，已备份）'}")
 
 
-def do_disable(user_apps: Path, backup_dir: Path, manifest: dict) -> int:
-    """只替换仍属于本工具且未被用户编辑的文件。"""
+def do_disable(user_apps: Path, backup_dir: Path, manifest: dict, force: bool = False) -> int:
+    """只替换仍属于本工具且未被用户编辑的文件；force=True 时先备份手动改动再清理残留。"""
     count = 0
     for target, info in list(manifest["injected"].items()):
         t = Path(target)
@@ -251,10 +251,17 @@ def do_disable(user_apps: Path, backup_dir: Path, manifest: dict) -> int:
                 continue
             digest = info.get('injected_sha256')
             if digest and hashlib.sha256(data).hexdigest() != digest:
-                die(f"启动器注入后已被编辑，保留文件，请手动处理：{t.name}")
+                if not force:
+                    die(f"启动器注入后已被编辑，保留文件，请手动处理：{t.name}")
+                backup_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
+                manual_copy = backup_dir / f"{t.name}.manual-backup"
+                private_write(manual_copy, data.decode('utf-8'))
+                print(f"[inject_desktop] 强制清理前已备份手动改动: {manual_copy}")
             if restore:
                 if not b.is_file():
-                    die(f"启动器备份缺失，保留文件：{t.name}")
+                    if not force:
+                        die(f"启动器备份缺失，保留文件：{t.name}")
+                    continue
                 private_write(t, b.read_bytes().decode('utf-8'))
             else:
                 t.unlink()
@@ -265,8 +272,8 @@ def do_disable(user_apps: Path, backup_dir: Path, manifest: dict) -> int:
     return count
 
 
-def do_restore(user_apps: Path, backup_dir: Path, manifest: dict) -> int:
-    count = do_disable(user_apps, backup_dir, manifest)
+def do_restore(user_apps: Path, backup_dir: Path, manifest: dict, force: bool = False) -> int:
+    count = do_disable(user_apps, backup_dir, manifest, force=force)
     manifest["injected"] = {}
     save_manifest(backup_dir, manifest)
     return count
@@ -294,6 +301,8 @@ def main():
     ap.add_argument("--proxy", default="http://127.0.0.1:7890")
     ap.add_argument("--user-apps", default="~/.local/share/applications")
     ap.add_argument("--backup-dir", default="~/.local/share/openai-proxy-kit/backup/desktop")
+    ap.add_argument("--force", action="store_true",
+                    help="disable/restore 时先备份已编辑的启动器再强制清理残留注入")
     args = ap.parse_args()
 
     user_apps = Path(args.user_apps).expanduser()
@@ -301,11 +310,11 @@ def main():
     manifest = load_manifest(backup_dir)
 
     if args.action == "restore":
-        do_restore(user_apps, backup_dir, manifest)
+        do_restore(user_apps, backup_dir, manifest, force=args.force)
         return
 
     if args.action == "disable":
-        do_disable(user_apps, backup_dir, manifest)
+        do_disable(user_apps, backup_dir, manifest, force=args.force)
         return
 
     if args.action == "enable":

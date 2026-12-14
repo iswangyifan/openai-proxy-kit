@@ -101,13 +101,17 @@ def sys_proxy_mode():
     return proxy_setting("org.gnome.system.proxy", "mode")
 
 
-def count_injected():
+def injected_files():
     try:
         manifest = json.loads((INSTALL_HOME / "backup/desktop/manifest.json").read_text())
-        return sum(Path(p).is_file() and "# openai-proxy-kit injected" in Path(p).read_text()
-                   for p in manifest.get("injected", {}))
+        return [Path(p).name for p in manifest.get("injected", {})
+                if Path(p).is_file() and "# openai-proxy-kit injected" in Path(p).read_text()]
     except (OSError, ValueError):
-        return 0
+        return []
+
+
+def count_injected():
+    return len(injected_files())
 
 
 def api_headers():
@@ -164,6 +168,7 @@ def query_status():
     owned = lease and mode == "manual" and any(host == "127.0.0.1" and port == MIXED_PORT
                                       for host, port in targets)
     injected = count_injected()
+    injected_list = injected_files() if injected else []
     invalid_disk_mode = False
     try:
         disk_mode = saved_mode(dict(ENV)) if ENV.get('MIHOMO_CONF_DIR') else None
@@ -216,13 +221,14 @@ def query_status():
         elif services['mihomo'] and rule_expected and not proxy_ready:
             issues.append('系统代理未指向当前核心端口 ' + MIXED_PORT)
         if injected and not running:
-            issues.append(f'桌面启动器仍有 {injected} 个注入残留')
+            detail = f"（{'、'.join(injected_list)}）" if injected_list else ""
+            issues.append(f'桌面启动器仍有 {injected} 个注入残留{detail}')
     from node_checks import check_context
     generation = (check_context(dict(ENV)) if services['mihomo'] and
                   (config_api_available or api_available) else None)
     return {"services": services, "sys_proxy": mode, "proxy_owned": owned,
             "proxy_target": " / ".join(f"{h}:{p}" for h, p in targets),
-            "injected": injected, "running": running, "phase": phase,
+            "injected": injected, "injected_files": injected_list, "running": running, "phase": phase,
             "disk_mode": disk_mode, "api_mode": api_mode,
             "config_api_available": config_api_available,
             "group_now": group.get("now"), "nodes": group.get("all", []),
@@ -233,6 +239,23 @@ def query_status():
 def run_switch(on):
     # 模式事务收到 TERM 后需要恢复磁盘、重载并回读，不能在 5 秒内强杀。
     return command(["bash", SWITCH_BIN, "start" if on else "stop"], timeout=75, termination_grace=60)
+
+
+def run_repair():
+    """一键修复 partial 异常态：先安全备份并清理启动器残留，再把代理状态收敛回干净的直连常驻态。"""
+    refresh_config()
+    logs = []
+    backup_dir = INSTALL_HOME / "backup/desktop"
+    if (backup_dir / "manifest.json").is_file() and injected_files():
+        clean = command([sys.executable, str(ROOT / "scripts/inject_desktop.py"),
+                         "disable", "--force", "--backup-dir", str(backup_dir)], timeout=20)
+        if clean.stdout.strip():
+            logs.append(clean.stdout.strip())
+        if clean.returncode != 0:
+            return clean
+    stop = run_switch(False)
+    combined_out = "\n".join(part for part in (logs + [stop.stdout.strip()]) if part)
+    return subprocess.CompletedProcess(stop.args, stop.returncode, combined_out, stop.stderr)
 
 
 def website_profile():

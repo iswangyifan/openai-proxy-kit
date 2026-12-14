@@ -85,7 +85,9 @@ def check():
             services={'mihomo': True}, api_available=False, issues=['节点读取失败：测试错误说明']))
         assert app.window.current_node.get_text() == '节点读取失败'
         assert '测试错误说明' in app.window.state_detail.get_text()
+        assert app.window.repair_btn.get_visible(), '异常状态必须显示一键修复按钮'
         app.window.apply_status(gui.query_status())
+        assert not app.window.repair_btn.get_visible()
         capture('dashboard.png')
         app.logs.add('操作', '离线桌面测试：启动失败反馈', 'ERROR')
         app.logs.add('mihomo', '离线桌面测试：日志内容示例')
