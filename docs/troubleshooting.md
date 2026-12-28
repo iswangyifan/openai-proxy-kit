@@ -21,6 +21,16 @@ gsettings set org.gnome.system.proxy mode none
 
 这会关闭当前 GNOME 手动代理，包括其他软件设置的代理；恢复工作网络前请核对原设置。它不会清理已运行应用的环境变量，也不是完整卸载步骤。
 
+## 节点全部不可达 / 订阅流量用尽或到期
+
+1. 打开控制台「工具与设置」→「订阅与代理配置」，输入框留空点击「校验订阅」，核对剩余流量与到期时间（校验直连拉取，不受失效代理影响）。
+2. 若已用尽或到期，在输入框粘贴新的 Clash YAML 订阅地址：可先点「校验订阅」预检额度与节点数，再点「替换订阅」原子切换（自动通过 `mihomo -t` 校验并保留原有端口、密钥和代理网站规则，失败时回滚原配置）。
+3. 命令行同样支持：`openai-proxy-kit subscription check --format text`、`SUB_URL=... openai-proxy-kit subscription replace --format text` 或 `openai-proxy-kit diagnose`。
+
+## 提示核心运行模式为 global / 需要检查
+
+若核心运行模式被外部工具切换为 `global`，点击仪表盘「一键修复」或执行 `openai-proxy-kit stop` 即可切回受控的 `direct` 常驻状态，再重新开启代理即可恢复 `rule` 分流。
+
 ## API 返回 401 / 节点为空
 
 旧部署在升级后执行 `openai-proxy-kit upgrade`，再重新打开 GUI。不要删除 API 认证来排障，不要把密钥放在截图或 URL 中。端口被其他应用占用时先停用冲突软件。

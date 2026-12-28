@@ -105,6 +105,38 @@ else
     fail "无法回读核心运行模式"
 fi
 
+# ---------- 3.5 订阅校验与流量额度 ----------
+echo "── 3.5 订阅校验与流量额度 ──"
+if [ -f "$KIT_ENV" ] && [ -n "${SUB_URL:-}" ] && [ -f "$SCRIPT_DIR/scripts/subscription.py" ]; then
+    SUB_JSON=$(python3 "$SCRIPT_DIR/scripts/subscription.py" --state "$KIT_ENV" check --timeout 15 --format json 2>/dev/null)
+    SUB_RC=$?
+    SUB_SUMMARY=$(printf '%s' "$SUB_JSON" | python3 -c "import json,sys
+try:
+    d=json.loads(sys.stdin.read())
+    print(d.get('summary') or '')
+except Exception:
+    print('')" 2>/dev/null)
+    SUB_STATUS=$(printf '%s' "$SUB_JSON" | python3 -c "import json,sys
+try:
+    d=json.loads(sys.stdin.read())
+    print(d.get('status') or '')
+except Exception:
+    print('')" 2>/dev/null)
+    if [ "$SUB_RC" = 0 ]; then
+        if [ "$SUB_STATUS" = low ]; then
+            warnf "${SUB_SUMMARY:-订阅余量偏低}"
+        else
+            pass "${SUB_SUMMARY:-订阅校验通过}"
+        fi
+    elif [ "$SUB_RC" = 2 ]; then
+        fail "${SUB_SUMMARY:-订阅流量已用尽或已到期}（请到控制台「工具与设置」更换订阅）"
+    else
+        fail "${SUB_SUMMARY:-订阅校验失败}（请检查网络或在控制台「工具与设置」更换订阅）"
+    fi
+else
+    warnf "未配置订阅或缺少校验脚本，跳过订阅额度检测"
+fi
+
 # ---------- 4. 连通性对比 ----------
 echo "── 4. 连通性（经代理 vs 直连） ──"
 P_CODE=$(curl -s -o /dev/null -w '%{http_code}' --max-time 15 -x "http://127.0.0.1:$MIXED_PORT" https://chatgpt.com 2>/dev/null || echo 000)

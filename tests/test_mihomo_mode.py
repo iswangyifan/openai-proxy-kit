@@ -201,6 +201,34 @@ with patch.object(mihomo_mode, 'load_state', return_value=env), \\
             self.assertEqual(path.read_bytes(), original)
             self.assertEqual(api.call_count, 5, '原配置 reload 失败后仍应回读原运行模式')
 
+    def test_global_runtime_drift_recovers_to_direct_and_rule(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            env, path = self.fixture(tmp, mode='rule')
+            with patch.object(mihomo_mode.websites, 'active', return_value=True), \
+                 patch.object(mihomo_mode.websites, 'assert_owner'), \
+                 patch.object(mihomo_mode.websites, 'api',
+                              side_effect=[{'mode': 'global'}, {}, {}, {'mode': 'direct'}]) as api:
+                mihomo_mode.set_mode(env, 'direct')
+            self.assertEqual(mihomo_mode.saved_mode(env), 'direct')
+            self.assertEqual(api.call_args_list, [
+                call(env, '/configs'),
+                call(env, '/configs', {'mode': 'direct'}, method='PATCH'),
+                call(env, '/configs?force=true', {'path': str(path.resolve())}),
+                call(env, '/configs'),
+            ])
+
+    def test_global_runtime_drift_rolls_back_on_reload_failure(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            env, path = self.fixture(tmp, mode='rule')
+            original = path.read_bytes()
+            with patch.object(mihomo_mode.websites, 'active', return_value=True), \
+                 patch.object(mihomo_mode.websites, 'assert_owner'), \
+                 patch.object(mihomo_mode.websites, 'api',
+                              side_effect=[{'mode': 'global'}, {}, OSError('reload'), {}, {}, {'mode': 'global'}]):
+                with self.assertRaises(OSError):
+                    mihomo_mode.set_mode(env, 'direct')
+            self.assertEqual(path.read_bytes(), original)
+
     def test_validation_failure_changes_no_disk_and_touches_no_api(self):
         with tempfile.TemporaryDirectory() as tmp:
             env, path = self.fixture(tmp)

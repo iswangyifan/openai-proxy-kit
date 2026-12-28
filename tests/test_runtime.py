@@ -217,6 +217,28 @@ class RuntimeTests(unittest.TestCase):
         self.assertEqual(status['phase'], 'partial')
         self.assertTrue(any('模式不一致' in issue for issue in status['issues']))
 
+    def test_global_api_mode_is_partial_with_clear_issue(self):
+        status = self.status(True, 'manual', disk_mode='rule', api_mode='global')
+        self.assertEqual(status['phase'], 'partial')
+        self.assertTrue(any('global' in issue for issue in status['issues']))
+
+    def test_subscription_helpers_pass_url_via_stdin_never_argv(self):
+        fake = subprocess.CompletedProcess([], 0, json.dumps({'ok': True, 'status': 'ok', 'summary': '订阅正常'}), '')
+        with patch.object(runtime, 'command', return_value=fake) as run_cmd:
+            data, _ = runtime.check_subscription('https://example.invalid/sub?token=SYNTHETIC')
+        self.assertEqual(data['status'], 'ok')
+        args = run_cmd.call_args.args[0]
+        self.assertFalse(any('SYNTHETIC' in str(a) for a in args))
+        self.assertIn('SYNTHETIC', run_cmd.call_args.kwargs['input_text'])
+
+        with patch.object(runtime, 'command', return_value=fake) as run_cmd:
+            runtime.replace_subscription('https://example.invalid/new?token=SYNTHETIC_NEW', allow_exhausted=True)
+        args = run_cmd.call_args.args[0]
+        self.assertFalse(any('SYNTHETIC_NEW' in str(a) for a in args))
+        payload = json.loads(run_cmd.call_args.kwargs['input_text'])
+        self.assertEqual(payload['sub_url'], 'https://example.invalid/new?token=SYNTHETIC_NEW')
+        self.assertTrue(payload['allow_exhausted'])
+
     def test_direct_residuals_are_partial(self):
         cases = (
             {'controller': True},

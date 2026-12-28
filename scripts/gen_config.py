@@ -14,17 +14,19 @@
 """
 
 import argparse
+import json
 import os
 import secrets
 import tempfile
-import urllib.request
 import re
 import subprocess
 import sys
 from pathlib import Path
 
 import yaml
+from kit_state import private_write
 from route_model import ordered_nodes, write_probe_map
+from subscription import SubscriptionError, evaluate_subscription, fetch_subscription_data
 from websites import load_profile, merge_rules
 
 PROBE_LISTEN_HOST = "127.0.0.1"
@@ -38,20 +40,11 @@ GENERATED_HEADER = (
 
 
 def fetch_subscription(source: str) -> str:
-    """拉取订阅: http(s) 用 curl，否则按本地文件读取"""
-    if source.startswith(("http://", "https://")):
-        try:
-            with urllib.request.urlopen(source, timeout=60) as response:
-                payload = response.read(8 * 1024 * 1024 + 1)
-                if len(payload) > 8 * 1024 * 1024:
-                    die('订阅超过 8 MiB 限制')
-                return payload.decode('utf-8-sig')
-        except (OSError, ValueError):
-            die("订阅拉取失败，请检查地址、证书与网络")
-    p = Path(source).expanduser()
-    if not p.is_file():
-        die("订阅文件不存在，请检查输入")
-    return p.read_text(encoding="utf-8", errors="replace")
+    """拉取订阅: http(s) 直连拉取，否则按本地文件读取"""
+    try:
+        return fetch_subscription_data(source, timeout=60)["text"]
+    except SubscriptionError as exc:
+        die(exc.message)
 
 
 def die(msg: str):
@@ -193,6 +186,8 @@ def main():
                     help="mihomo 二进制路径，提供则生成后自动做 -t 语法校验")
     ap.add_argument("--mihomo-conf-dir", default=None,
                     help="-t 校验用的 mihomo 配置目录（geodata 所在）")
+    ap.add_argument("--status-out", default=None,
+                    help="可选：将脱敏后的订阅校验与流量额度状态写入此 JSON 文件")
     args = ap.parse_args()
 
     if not args.sub_url:
@@ -201,24 +196,27 @@ def main():
         args.templates_dir = str(Path(__file__).resolve().parent.parent / "templates")
 
     print("[gen_config] 拉取订阅（地址已隐藏）")
-    text = fetch_subscription(args.sub_url)
+    try:
+        fetched = fetch_subscription_data(args.sub_url, timeout=60)
+        report, proxies, openai_names = evaluate_subscription(
+            fetched["text"],
+            userinfo=fetched["userinfo"],
+            http_status=fetched["http_status"],
+            source_kind=fetched["source_kind"],
+            openai_filter=args.openai_filter,
+            max_nodes=args.max_nodes,
+        )
+    except SubscriptionError as exc:
+        die(exc.message)
 
-    proxies = extract_proxies(text)
-    print(f"[gen_config] 提取到 {len(proxies)} 个节点")
-    proxies = clean_proxies(proxies, args.max_nodes)
+    if report.get("truncated"):
+        print(f"[gen_config] 警告: 节点数超过上限 {args.max_nodes}，已截断 {report['truncated']} 个"
+              f"（可用 --max-nodes 调整）", file=sys.stderr)
     print(f"[gen_config] 清洗后保留 {len(proxies)} 个节点")
-    names = [p["name"] for p in proxies]
-
-    if args.openai_filter:
-        try:
-            pat = re.compile(args.openai_filter)
-        except re.error as e:
-            die(f"--openai-filter 正则无效: {e}")
-        openai_names = [n for n in names if pat.search(n)]
+    if report["status"] in ("exhausted", "expired", "low"):
+        print(f"[gen_config] 警告: {report['summary']}", file=sys.stderr)
     else:
-        openai_names = list(names)
-    if not openai_names:
-        die("OpenAI 组候选为空（--openai-filter 过滤后无匹配节点）")
+        print(f"[gen_config] {report['summary']}")
     print(f"[gen_config] OpenAI 组候选 {len(openai_names)} 个，"
           f"probe 端口 {args.probe_port_base}-{args.probe_port_base + len(openai_names) - 1}")
 
@@ -241,6 +239,8 @@ def main():
             print("[gen_config] mihomo -t 语法校验通过")
         write_probe_map(config, out.parent / 'probe-map.json')
         tmp.replace(out)
+        if args.status_out:
+            private_write(Path(args.status_out).expanduser(), json.dumps(report, ensure_ascii=False))
     finally:
         tmp.unlink(missing_ok=True)
     print(f"[gen_config] 已生成: {out}")

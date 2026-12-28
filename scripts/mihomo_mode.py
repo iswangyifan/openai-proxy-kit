@@ -13,6 +13,7 @@ from kit_state import load as load_state, private_write
 import websites
 
 MODES = {'rule', 'direct'}
+RECOVERABLE_RUNTIME_MODES = {'rule', 'direct', 'global', 'script'}
 
 
 def config_path(env):
@@ -38,6 +39,17 @@ def _runtime_mode(env):
     if not isinstance(value, dict):
         raise ValueError('核心运行模式响应无效')
     return _checked_mode(value)
+
+
+def _raw_runtime_mode(env):
+    """允许采样被外部切换为 global 等受支持核心模式时的原始运行态，以便切回 rule/direct。"""
+    value = websites.api(env, '/configs')
+    if not isinstance(value, dict):
+        raise ValueError('核心运行模式响应无效')
+    mode = value.get('mode')
+    if not isinstance(mode, str) or mode not in RECOVERABLE_RUNTIME_MODES:
+        raise ValueError('核心运行模式无效或不受支持')
+    return mode
 
 
 def _render(original, config):
@@ -82,7 +94,7 @@ def set_mode(env, mode):
     original_runtime = None
     if live:
         websites.assert_owner(env)
-        original_runtime = _runtime_mode(env)
+        original_runtime = _raw_runtime_mode(env)
 
     disk_touched = False
     patch_attempted = False
@@ -92,7 +104,7 @@ def set_mode(env, mode):
         # 核心可能在第一次采样后自动重启；不能只更新磁盘而跳过运行态。
         if not live and websites.active(env):
             websites.assert_owner(env)
-            original_runtime = _runtime_mode(env)
+            original_runtime = _raw_runtime_mode(env)
             live = True
         if live:
             patch_attempted = True
@@ -120,7 +132,7 @@ def set_mode(env, mode):
             except (OSError, ValueError, RuntimeError, subprocess.SubprocessError):
                 incomplete = True
             try:
-                if _runtime_mode(env) != original_runtime:
+                if _raw_runtime_mode(env) != original_runtime:
                     incomplete = True
             except (OSError, ValueError, RuntimeError, subprocess.SubprocessError):
                 incomplete = True

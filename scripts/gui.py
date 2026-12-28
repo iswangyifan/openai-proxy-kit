@@ -62,6 +62,7 @@ class MainWindow(Adw.ApplicationWindow):
         self.delay_cache, self.node_rows = {}, {}
         self.node_names = ()
         self.openai_cache = None
+        self.subscription_preview = None
         self.log_revision, self.log_filters = -1, None
         self.connect('close-request', self._close_requested)
         self.connect('notify::visible', self._visibility_changed)
@@ -156,6 +157,19 @@ class MainWindow(Adw.ApplicationWindow):
         hero.set_hexpand(True)
         hero.set_valign(Gtk.Align.START)
         page.append(hero)
+        self.sub_alert_title = label('订阅状态需要注意', 'section-title', True)
+        self.sub_alert_detail = label('', 'detail', True)
+        sub_alert_copy = box(self.sub_alert_title, self.sub_alert_detail, spacing=3, hexpand=True)
+        self.sub_alert_check_btn = button('校验订阅', self.check_current_subscription, 'view-refresh-symbolic')
+        self.sub_alert_replace_btn = button('更换订阅', self.open_subscription_settings, 'document-edit-symbolic', 'repair')
+        self.sub_alert_box = box(
+            Gtk.Image(icon_name='dialog-warning-symbolic'),
+            sub_alert_copy,
+            box(self.sub_alert_check_btn, self.sub_alert_replace_btn, vertical=False, spacing=8, valign=Gtk.Align.CENTER),
+            vertical=False, spacing=12, css_classes=['alert-banner', 'alert-error'],
+        )
+        self.sub_alert_box.set_visible(False)
+        page.append(self.sub_alert_box)
         self.proxy_value, self.proxy_detail = label('—', 'value', True), label('读取代理模式', 'detail', True)
         self.service_value, self.service_detail = label('—', 'value'), label('读取本地核心状态', 'detail', True)
         self.openai_value = label('未检测', 'value')
@@ -178,9 +192,14 @@ class MainWindow(Adw.ApplicationWindow):
             status_grid.append(item)
         page.append(status_grid)
         self.current_node, self.node_detail = label('尚未选择', 'value', True), label('启动代理后可查看候选节点', 'detail', True)
+        self.overview_sub_detail = label('', 'detail', True)
+        self.overview_sub_detail.set_visible(False)
         node_btn = button('管理节点', lambda *_: self.show_page('nodes'), 'go-next-symbolic')
-        node_btn.set_halign(Gtk.Align.START)
-        node_card = card('当前节点', 'network-server-symbolic', self.current_node, self.node_detail, node_btn)
+        self.overview_sub_btn = button('校验/更换订阅', self.open_subscription_settings, 'document-properties-symbolic')
+        node_actions = box(node_btn, self.overview_sub_btn, vertical=False, spacing=8)
+        node_actions.set_halign(Gtk.Align.START)
+        node_card = card('当前节点', 'network-server-symbolic', self.current_node, self.node_detail,
+                         self.overview_sub_detail, node_actions)
         node_card.set_spacing(10)
         self.apps_value = label('—', 'value')
         sites_btn = button('管理代理网站', lambda *_: self.show_page('websites'), 'go-next-symbolic')
@@ -223,6 +242,18 @@ class MainWindow(Adw.ApplicationWindow):
         page.append(label('默认仅显示 5 分钟内公开端点可达的节点，按检测耗时排序。检测不切换当前节点；'
                           '通过不保证账号登录、对话或 API 请求成功。', 'detail', True))
         page.append(label('“高级管理”用于查看详细连接和规则；日常切换节点可直接在下方操作。', 'detail', True))
+        self.nodes_alert_title = label('候选节点均不可达', 'section-title', True)
+        self.nodes_alert_detail = label('', 'detail', True)
+        self.nodes_alert_check_btn = button('校验当前订阅', self.check_current_subscription, 'view-refresh-symbolic')
+        self.nodes_alert_replace_btn = button('更换订阅', self.open_subscription_settings, 'document-edit-symbolic', 'repair')
+        self.nodes_sub_alert = box(
+            Gtk.Image(icon_name='dialog-warning-symbolic'),
+            box(self.nodes_alert_title, self.nodes_alert_detail, spacing=3, hexpand=True),
+            box(self.nodes_alert_check_btn, self.nodes_alert_replace_btn, vertical=False, spacing=8, valign=Gtk.Align.CENTER),
+            vertical=False, spacing=12, css_classes=['alert-banner'],
+        )
+        self.nodes_sub_alert.set_visible(False)
+        page.append(self.nodes_sub_alert)
         self.node_list = Gtk.ListBox(css_classes=['nodes'], selection_mode=Gtk.SelectionMode.NONE)
         self.node_list.connect('row-activated', self.on_node_activated)
         page.append(self.node_list)
@@ -443,14 +474,42 @@ class MainWindow(Adw.ApplicationWindow):
         self.app.task(work, finished, '正在检测网站公开端点…')
 
     def _tools_page(self):
-        page = self._page('tools', '工具与设置', '首次配置、链路诊断与窗口行为。')
+        page = self._page('tools', '工具与设置', '订阅校验与更换、链路诊断和窗口行为。')
         self.subscription = Gtk.PasswordEntry(show_peek_icon=True, hexpand=True, placeholder_text='输入 Clash YAML 订阅地址')
+        self.subscription.connect('changed', self._subscription_edited)
+        self.sub_status_heading = label('当前订阅状态', 'section-title')
+        self.sub_status_heading.set_hexpand(True)
+        self.sub_status_pill = label('未校验', 'pill')
+        self.sub_status_pill.set_halign(Gtk.Align.END)
+        self.sub_quota_bar = Gtk.ProgressBar(css_classes=['quota-bar'])
+        self.sub_quota_bar.set_visible(False)
+        self.sub_status_summary = label('点击“校验订阅”检查当前订阅流量额度、到期时间和可用节点数。', 'detail', True)
+        self.sub_status_box = box(
+            box(self.sub_status_heading, self.sub_status_pill, vertical=False, spacing=8),
+            self.sub_quota_bar,
+            self.sub_status_summary,
+            spacing=8,
+            css_classes=['sub-status-box'],
+        )
+        self.sub_status_box.set_visible(False)
         self.configure_btn = button('配置并开启代理', self.configure, 'network-connect-symbolic', 'power')
+        self.check_sub_btn = button('校验订阅', self.on_check_subscription_clicked, 'emblem-ok-symbolic')
+        self.check_sub_btn.set_tooltip_text('输入框留空时校验当前订阅额度与节点；输入新地址时仅预校验，不覆盖现有配置')
+        self.refresh_sub_btn = button('更新当前订阅', self.on_refresh_subscription_clicked, 'view-refresh-symbolic')
+        self.refresh_sub_btn.set_tooltip_text('重新拉取当前订阅并更新节点配置，保留代理网站和端口设置')
+        self.refresh_sub_btn.set_visible(False)
+        self.replace_sub_btn = button('替换订阅', self.on_replace_subscription_clicked, 'document-save-symbolic', 'power')
+        self.replace_sub_btn.set_tooltip_text('校验新订阅并通过核心语法检查后，原子替换配置并重载核心')
+        self.replace_sub_btn.set_visible(False)
+        sub_actions = box(self.configure_btn, self.replace_sub_btn, self.check_sub_btn, self.refresh_sub_btn,
+                          vertical=False, spacing=8)
+        sub_actions.set_halign(Gtk.Align.START)
         self.setup_note = label('将创建用户服务、开启登录自启，并设置 GNOME HTTP/HTTPS 代理；关闭时恢复原设置。默认 OpenAI 走代理，可在“代理网站”中增加目标。', 'detail', True)
-        page.append(card('代理配置', 'document-properties-symbolic', self.setup_note,
+        page.append(card('订阅与代理配置', 'document-properties-symbolic', self.setup_note,
+            self.sub_status_box,
             self.subscription,
-            label('请使用你有权管理的设备和网络，并遵守组织网络政策。本项目与 OpenAI 无隶属或背书关系。', 'detail', True),
-            self.configure_btn))
+            sub_actions,
+            label('替换或更新订阅前会先校验 Clash YAML 与核心语法，失败时自动保留原配置。请使用你有权管理的设备和网络，并遵守组织网络政策。', 'detail', True)))
         self.desktop_switch = Gtk.Switch(active=False, valign=Gtk.Align.CENTER)
         candidates = sorted(p.name for p in Path('/usr/share/applications').glob('*.desktop')
                             if any(x in p.name.lower() for x in ('code', 'chatgpt', 'cursor', 'antigravity')))
@@ -459,9 +518,16 @@ class MainWindow(Adw.ApplicationWindow):
             label('、'.join(candidates) or '未发现候选应用', 'detail', True),
             label('默认关闭；开启后备份用户启动器并加入代理变量，关闭代理会恢复。已运行应用需要重启。', 'detail', True)))
         self.diagnose_btn = button('运行链路诊断', self.diagnose, 'system-search-symbolic')
+        self.upgrade_btn = button('升级内置控制器', self.upgrade_controller, 'software-update-available-symbolic')
+        self.upgrade_btn.set_tooltip_text('复用已有端口与服务名，切换到当前软件包内置的路由控制器')
+        self.upgrade_btn.set_visible(False)
+        diag_actions = box(self.diagnose_btn, self.upgrade_btn,
+                           button('恢复用户集成', self.reset_integration, 'edit-undo-symbolic'),
+                           vertical=False, spacing=8)
+        diag_actions.set_halign(Gtk.Align.START)
         page.append(card('诊断与排障', 'dialog-information-symbolic',
-            label('检查服务、端口、节点与 OpenAI 连通性；结果写入实时日志。', 'detail', True), self.diagnose_btn,
-            button('恢复用户集成', self.reset_integration, 'edit-undo-symbolic')))
+            label('检查服务、端口、订阅额度、节点与 OpenAI 连通性；结果写入实时日志。', 'detail', True),
+            diag_actions))
         self.minimize_switch = Gtk.Switch(active=True, valign=Gtk.Align.CENTER)
         page.append(card('窗口行为', 'preferences-desktop-display-symbolic',
             box(label('关闭窗口时保留托盘'), self.minimize_switch, vertical=False),
@@ -581,17 +647,30 @@ class MainWindow(Adw.ApplicationWindow):
         if not status.get('installed'):
             self.state_detail.set_text('首次使用请打开“工具与设置”，配置订阅后即可开启代理。')
         self.delay_btn.set_sensitive(not self.app.busy and bool(status.get('nodes')))
+        installed = bool(ENV)
+        self.configure_btn.set_visible(not installed)
         self.configure_btn.set_sensitive(not self.app.busy)
-        if ENV:
-            self.configure_btn.get_child().get_last_child().set_text('升级内置控制器')
-            self.subscription.set_sensitive(False)
-            self.subscription.set_property('placeholder-text', '已有订阅配置；升级将复用现有配置')
+        self.check_sub_btn.set_sensitive(not self.app.busy)
+        self.refresh_sub_btn.set_visible(installed)
+        self.refresh_sub_btn.set_sensitive(not self.app.busy and installed)
+        self.replace_sub_btn.set_visible(installed)
+        self.replace_sub_btn.set_sensitive(not self.app.busy and installed)
+        self.upgrade_btn.set_visible(installed)
+        self.upgrade_btn.set_sensitive(not self.app.busy and installed)
+        self.subscription.set_sensitive(not self.app.busy)
+        if installed:
+            self.subscription.set_property('placeholder-text', '留空校验/更新当前订阅；输入新 Clash YAML 订阅地址可预校验或替换')
+            self.setup_note.set_text('可随时校验当前订阅流量额度与到期时间；若额度用尽或节点失效，可粘贴新订阅地址直接替换，原有端口与网站分流规则会保留。')
         else:
             self.configure_btn.get_child().get_last_child().set_text('配置并开启代理')
-            self.subscription.set_sensitive(True)
-            self.subscription.set_property('placeholder-text', '输入 Clash YAML 订阅地址')
-            self.setup_note.set_text('复用已有端口与服务名，切换到软件包内置的控制器。核心关闭时不会为了升级而开启代理。')
+            self.subscription.set_property('placeholder-text', '输入 Clash YAML 订阅地址（http:// 或 https://）')
+            self.setup_note.set_text('将创建用户服务、开启登录自启，并设置 GNOME HTTP/HTTPS 代理；关闭时恢复原设置。默认 OpenAI 走代理，可在“代理网站”中增加目标。')
         self.diagnose_btn.set_sensitive(not self.app.busy)
+        self.sub_alert_check_btn.set_sensitive(not self.app.busy)
+        self.sub_alert_replace_btn.set_sensitive(not self.app.busy)
+        self.nodes_alert_check_btn.set_sensitive(not self.app.busy)
+        self.nodes_alert_replace_btn.set_sensitive(not self.app.busy)
+        self.overview_sub_btn.set_sensitive(not self.app.busy)
         self.website_save.set_sensitive(not self.app.busy)
         self.website_check.set_sensitive(not self.app.busy and not self.site_dirty and status.get('running', False))
         self.website_domains.set_editable(not self.app.busy)
@@ -599,9 +678,124 @@ class MainWindow(Adw.ApplicationWindow):
         for control in self.website_switches.values():
             control.set_sensitive(not self.app.busy)
         self._render_openai(status)
+        self._render_subscription(status)
         ui = Path(ENV.get('MIHOMO_CONF_DIR', Path.home() / '.config/mihomo')) / 'ui'
         self.panel_btn.set_sensitive(not self.app.busy and bool(status.get('running')) and (ui / 'index.html').is_file())
         self._update_nodes(status)
+
+    @staticmethod
+    def _sub_presentation(report):
+        if not isinstance(report, dict):
+            return '未校验', ['pill'], '尚未校验订阅。点击“校验订阅”查看当前流量额度、到期时间和节点数。', None, ['quota-bar']
+        state = report.get('status') or 'error'
+        pill_map = {
+            'ok': ('正常', ['pill', 'success'], ['quota-bar']),
+            'low': ('余量偏低', ['pill', 'warning'], ['quota-bar', 'warning']),
+            'exhausted': ('流量已用尽', ['pill', 'error'], ['quota-bar', 'error']),
+            'expired': ('已到期', ['pill', 'error'], ['quota-bar', 'error']),
+            'invalid': ('格式异常', ['pill', 'error'], ['quota-bar', 'error']),
+            'error': ('拉取失败', ['pill', 'error'], ['quota-bar', 'error']),
+        }
+        pill_text, pill_css, bar_css = pill_map.get(state, ('异常', ['pill', 'error'], ['quota-bar', 'error']))
+        summary = report.get('summary') or '订阅状态未知'
+        parts = [summary]
+        quota_text = report.get('quota_text') or ''
+        if quota_text and quota_text not in summary and not any(k in summary for k in ('已用 ', '剩余 ')):
+            parts.append('流量：' + quota_text)
+        expire_text = report.get('expire_text') or ''
+        if expire_text and expire_text not in summary and '到期' not in summary:
+            parts.append('到期：' + expire_text)
+        checked_at = report.get('checked_at')
+        if checked_at:
+            try:
+                parts.append('校验于 ' + time.strftime('%H:%M:%S', time.localtime(checked_at)))
+            except (OverflowError, OSError, ValueError):
+                pass
+        ratio = report.get('usage_ratio')
+        if not isinstance(ratio, (int, float)):
+            ratio = None
+        else:
+            ratio = max(0.0, min(1.0, float(ratio)))
+        return pill_text, pill_css, ' · '.join(parts), ratio, bar_css
+
+    def _render_subscription(self, status):
+        installed = bool(ENV) or bool(status.get('installed'))
+        cached = status.get('subscription')
+        preview = self.subscription_preview
+        shown = preview if preview is not None else cached
+        self.sub_status_box.set_visible(installed or preview is not None)
+        if preview is not None:
+            self.sub_status_heading.set_text('待替换订阅预校验结果（尚未替换当前配置）' if installed else '新订阅预校验结果')
+        else:
+            self.sub_status_heading.set_text('当前订阅状态')
+        pill_text, pill_css, detail_text, ratio, bar_css = self._sub_presentation(shown)
+        self.sub_status_pill.set_text(pill_text)
+        self.sub_status_pill.set_css_classes(pill_css)
+        self.sub_status_summary.set_text(detail_text)
+        self.sub_quota_bar.set_visible(ratio is not None)
+        if ratio is not None:
+            self.sub_quota_bar.set_fraction(ratio)
+            self.sub_quota_bar.set_css_classes(bar_css)
+
+        # 仪表盘摘要与异常提示横幅（仅在已安装且有异常/余量告警时显示）
+        if installed and isinstance(cached, dict):
+            self.overview_sub_detail.set_visible(True)
+            self.overview_sub_detail.set_text(cached.get('summary') or '')
+            sub_state = cached.get('status')
+            alert = sub_state in ('exhausted', 'expired', 'low', 'invalid', 'error')
+            self.sub_alert_box.set_visible(alert)
+            if alert:
+                titles = {
+                    'exhausted': '订阅流量已用尽',
+                    'expired': '订阅已到期',
+                    'low': '订阅流量或有效期偏低',
+                    'invalid': '当前订阅格式异常',
+                    'error': '当前订阅校验失败',
+                }
+                self.sub_alert_title.set_text(titles.get(sub_state, '订阅需要检查'))
+                self.sub_alert_detail.set_text(cached.get('summary') or '')
+                self.sub_alert_box.set_css_classes(
+                    ['alert-banner'] if sub_state == 'low' else ['alert-banner', 'alert-error']
+                )
+        else:
+            self.sub_alert_box.set_visible(False)
+            self.overview_sub_detail.set_visible(installed)
+            if installed:
+                self.overview_sub_detail.set_text('订阅额度尚未校验；如节点不可用可校验或更换订阅')
+
+        self._render_nodes_alert(status)
+
+    def _render_nodes_alert(self, status):
+        cached = status.get('subscription') if isinstance(status.get('subscription'), dict) else None
+        sub_state = cached.get('status') if cached else None
+        generation = status.get('node_check_generation')
+        batch_valid = bool(generation) and self.delay_cache.get('generation') == generation
+        results = self.delay_cache.get('results', {}) if batch_valid else {}
+        tested_total = len(results)
+        reachable = sum(1 for item in results.values() if item.get('ok') is True)
+        all_failed = tested_total > 0 and reachable == 0
+
+        if sub_state in ('exhausted', 'expired', 'invalid', 'error'):
+            self.nodes_sub_alert.set_visible(True)
+            self.nodes_sub_alert.set_css_classes(['alert-banner', 'alert-error'])
+            self.nodes_alert_title.set_text('当前订阅异常，节点可能不可用')
+            self.nodes_alert_detail.set_text(cached.get('summary') or '请校验或更换订阅。')
+        elif all_failed:
+            self.nodes_sub_alert.set_visible(True)
+            self.nodes_sub_alert.set_css_classes(['alert-banner'])
+            self.nodes_alert_title.set_text(f'全部 {tested_total} 个候选节点均未通过检测')
+            self.nodes_alert_detail.set_text('常见原因为订阅流量已用尽、套餐到期或订阅节点整体失效；建议先校验当前订阅或更换新订阅。')
+        else:
+            self.nodes_sub_alert.set_visible(False)
+
+    def _subscription_edited(self, *_):
+        if self.subscription_preview is not None:
+            self.subscription_preview = None
+            self._render_subscription(self.app.status)
+
+    def open_subscription_settings(self, *_):
+        self.show_page('tools')
+        self.subscription.grab_focus()
 
     def _update_nodes(self, status):
         names = tuple(n for n in status.get('nodes', []) if n not in ('DIRECT', 'REJECT'))
@@ -611,8 +805,9 @@ class MainWindow(Adw.ApplicationWindow):
         count = len(node_rows(names, self.delay_cache, status.get('node_check_generation')))
         self.node_empty.set_visible(not visible)
         self.node_empty.set_text('暂无节点。请先开启代理；首次使用请到“工具与设置”配置订阅。' if not names else
-                                 '暂无近期检测可达的节点。请点击“检测 ChatGPT”，或勾选“查看全部节点”。')
+                                 '暂无近期检测可达的节点。请点击“检测 ChatGPT”、勾选“查看全部节点”，或校验/更换订阅。')
         self.nodes_summary.set_text(f"{count} 个近期可达 / {len(names)} 个订阅候选 · 当前 {status.get('group_now') or '未选择'}")
+        self._render_nodes_alert(status)
         if visible != self.node_names:
             self.node_names = visible
             while self.node_list.get_first_child():
@@ -667,7 +862,11 @@ class MainWindow(Adw.ApplicationWindow):
             self.delay_cache = result
             self._update_nodes(self.app.status)
             count = sum(item['ok'] is True for item in result['results'].values())
-            self.toast(f'ChatGPT 检测完成：{count} / {len(result["results"])} 个公开端点可达', timeout=2)
+            total = len(result['results'])
+            if total > 0 and count == 0:
+                self.toast(f'全部 {total} 个节点检测失败，建议校验订阅额度或更换订阅', timeout=5)
+            else:
+                self.toast(f'ChatGPT 检测完成：{count} / {total} 个公开端点可达', timeout=2)
         self.app.task(check_nodes, finished, '正在逐节点检测 ChatGPT 公开端点…')
 
     def open_panel(self, *_):
@@ -702,10 +901,136 @@ class MainWindow(Adw.ApplicationWindow):
 
         self.app.task(prepare, launch, '正在连接本机高级管理…')
 
+    def upgrade_controller(self, *_):
+        self.app.task(lambda: command(['bash', str(ROOT / 'install.sh'), 'controller'], timeout=30),
+                      self._configured, '正在升级内置控制器…')
+
+    def check_current_subscription(self, *_):
+        if self.app.busy:
+            return
+        if not ENV:
+            self.toast('尚未配置订阅，请先到“工具与设置”输入订阅地址')
+            return
+
+        def finished(outcome):
+            data, _result = outcome
+            self.subscription_preview = None
+            level = 'INFO' if data.get('ok') and data.get('status') in ('ok', 'low') else 'WARN' if data.get('ok') else 'ERROR'
+            self.app.logs.add('操作', '订阅校验：' + (data.get('summary') or '完成'), level)
+            self.app.status = dict(self.app.status, subscription=data)
+            self._render_subscription(self.app.status)
+            self.toast(data.get('summary') or '订阅校验完成', timeout=5)
+
+        self.app.task(lambda: runtime.check_subscription(None), finished, '正在校验当前订阅额度与节点…')
+
+    def on_check_subscription_clicked(self, *_):
+        if self.app.busy:
+            return
+        candidate = self.subscription.get_text().strip()
+        if not candidate:
+            if ENV:
+                self.check_current_subscription()
+            else:
+                self.toast('请输入 HTTP 或 HTTPS 格式的 Clash 订阅地址')
+            return
+        if not candidate.startswith(('https://', 'http://')):
+            self.toast('请输入 HTTP 或 HTTPS 格式的 Clash 订阅地址')
+            return
+
+        def finished(outcome):
+            data, _result = outcome
+            self.subscription_preview = data
+            level = 'INFO' if data.get('ok') and data.get('status') in ('ok', 'low') else 'WARN' if data.get('ok') else 'ERROR'
+            self.app.logs.add('操作', '待替换订阅预校验：' + (data.get('summary') or '完成'), level)
+            self._render_subscription(self.app.status)
+            self.toast(data.get('summary') or '订阅预校验完成', timeout=5)
+
+        self.app.task(lambda: runtime.check_subscription(candidate), finished, '正在预校验新订阅…')
+
+    def on_refresh_subscription_clicked(self, *_):
+        if self.app.busy or not ENV:
+            return
+
+        def finished(outcome):
+            data, result = outcome
+            if data.get('applied'):
+                self.subscription_preview = None
+                self.delay_cache = {}
+                self.openai_cache = None
+                self.app.status = dict(self.app.status, subscription=data)
+                self._render_subscription(self.app.status)
+                level = 'WARN' if data.get('status') in ('exhausted', 'expired', 'low') else 'INFO'
+                self.app.logs.add('操作', '更新当前订阅完成：' + (data.get('summary') or ''), level)
+                self.toast('订阅已更新：' + (data.get('summary') or '完成'), timeout=5)
+            else:
+                detail = data.get('summary') or f'更新订阅失败（退出码 {result.returncode}）'
+                self.app.logs.add('操作', '更新当前订阅失败：' + detail, 'ERROR')
+                self.toast('更新订阅失败，已保留原配置：' + detail, timeout=6)
+
+        self.app.task(runtime.update_subscription, finished, '正在更新当前订阅…')
+
+    def on_replace_subscription_clicked(self, *_):
+        if self.app.busy or not ENV:
+            return
+        candidate = self.subscription.get_text().strip()
+        if not candidate.startswith(('https://', 'http://')):
+            self.toast('请先在上方输入新的 HTTP 或 HTTPS 格式 Clash 订阅地址')
+            self.subscription.grab_focus()
+            return
+        self._execute_replace_subscription(candidate, allow_exhausted=False)
+
+    def _execute_replace_subscription(self, candidate, allow_exhausted=False):
+        def finished(outcome):
+            data, result = outcome
+            if data.get('needs_confirm'):
+                self.subscription_preview = data
+                self._render_subscription(self.app.status)
+                title = '新订阅流量已用尽' if data.get('status') == 'exhausted' else '新订阅已到期'
+                dialog = Adw.MessageDialog.new(
+                    self, title,
+                    (data.get('summary') or title) + '\n\n原配置尚未改动。确认仍要使用该订阅替换当前配置吗？',
+                )
+                dialog.add_response('cancel', '取消')
+                dialog.add_response('replace', '仍然替换')
+                dialog.set_default_response('cancel')
+                dialog.set_close_response('cancel')
+                dialog.set_response_appearance('replace', Adw.ResponseAppearance.DESTRUCTIVE)
+
+                def on_response(_dialog, selected):
+                    if selected == 'replace':
+                        self._execute_replace_subscription(candidate, allow_exhausted=True)
+
+                dialog.connect('response', on_response)
+                dialog.present()
+                return
+            if data.get('applied'):
+                self.subscription.set_text('')
+                self.subscription_preview = None
+                self.delay_cache = {}
+                self.openai_cache = None
+                ENV.clear()
+                ENV.update(load_env())
+                runtime.refresh_config()
+                self.app.status = dict(self.app.status, subscription=data)
+                self._render_subscription(self.app.status)
+                self.app.logs.add('操作', '替换订阅完成：' + (data.get('summary') or ''), 'INFO')
+                self.toast('订阅已替换并生效：' + (data.get('summary') or ''), timeout=5)
+            else:
+                self.subscription_preview = data
+                self._render_subscription(self.app.status)
+                detail = data.get('summary') or f'替换订阅失败（退出码 {result.returncode}）'
+                self.app.logs.add('操作', '替换订阅失败：' + detail, 'ERROR')
+                self.toast('替换失败，已保留原配置：' + detail, timeout=6)
+
+        self.app.task(
+            lambda: runtime.replace_subscription(candidate, allow_exhausted=allow_exhausted),
+            finished,
+            '正在校验并替换订阅…',
+        )
+
     def configure(self, *_):
         if ENV:
-            self.app.task(lambda: command(['bash', str(ROOT / 'install.sh'), 'controller'], timeout=30),
-                          self._configured, '正在升级内置控制器…')
+            self.upgrade_controller()
             return
         subscription = self.subscription.get_text().strip()
         if not subscription.startswith(('https://', 'http://')):
@@ -714,6 +1039,7 @@ class MainWindow(Adw.ApplicationWindow):
         env = dict(os.environ, SUB_URL=subscription, ASSUME_YES='1',
                    DESKTOP_INJECT='1' if self.desktop_switch.get_active() else '0')
         self.subscription.set_text('')
+        self.subscription_preview = None
         self.app.task(lambda: command(['bash', str(ROOT / 'install.sh')], timeout=300, env=env),
                       self._configured, '正在配置代理…')
 

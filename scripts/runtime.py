@@ -201,7 +201,8 @@ def query_status():
         if services['mihomo'] and not config_api_available:
             issues.append('核心模式读取失败，请核对管理 API 端口及密钥')
         elif services['mihomo'] and api_mode not in ('rule', 'direct'):
-            issues.append('核心运行模式无效或缺失')
+            issues.append(f'核心运行模式不受支持（当前为 {api_mode}，仅支持 rule/direct）'
+                          if isinstance(api_mode, str) and api_mode else '核心运行模式无效或缺失')
         if services['mihomo'] and disk_mode not in ('rule', 'direct') and not invalid_disk_mode:
             issues.append('磁盘配置缺少 rule/direct 模式')
         if not services['mihomo']:
@@ -224,8 +225,10 @@ def query_status():
             detail = f"（{'、'.join(injected_list)}）" if injected_list else ""
             issues.append(f'桌面启动器仍有 {injected} 个注入残留{detail}')
     from node_checks import check_context
+    from subscription import load_status as load_subscription_status
     generation = (check_context(dict(ENV)) if services['mihomo'] and
                   (config_api_available or api_available) else None)
+    sub_status = load_subscription_status(dict(ENV)) if ENV else None
     return {"services": services, "sys_proxy": mode, "proxy_owned": owned,
             "proxy_target": " / ".join(f"{h}:{p}" for h, p in targets),
             "injected": injected, "injected_files": injected_list, "running": running, "phase": phase,
@@ -233,6 +236,7 @@ def query_status():
             "config_api_available": config_api_available,
             "group_now": group.get("now"), "nodes": group.get("all", []),
             "api_available": api_available, "issues": issues, "node_check_generation": generation,
+            "subscription": sub_status,
             "installed": bool(ENV), "checked_at": time.strftime("%H:%M:%S")}
 
 
@@ -267,6 +271,54 @@ def save_websites(profile):
     state = os.environ.get('KIT_ENV', str(Path.home() / '.local/share/openai-proxy-kit/kit.env'))
     return command([sys.executable, str(ROOT / 'scripts/websites.py'), '--state', state, '--apply'],
                    input_text=json.dumps(profile, ensure_ascii=False), timeout=90)
+
+
+def _state_file():
+    return os.environ.get('KIT_ENV', str(Path.home() / '.local/share/openai-proxy-kit/kit.env'))
+
+
+def _parse_subscription_result(result):
+    data = None
+    for line in reversed((result.stdout or '').splitlines()):
+        line = line.strip()
+        if line.startswith('{') and line.endswith('}'):
+            try:
+                parsed = json.loads(line)
+                if isinstance(parsed, dict):
+                    data = parsed
+                    break
+            except ValueError:
+                pass
+    if data is None:
+        detail = redact((result.stderr or result.stdout or '').strip()) or f'订阅操作失败（退出码 {result.returncode}）'
+        data = {'schema': 1, 'ok': False, 'status': 'error', 'summary': detail, 'error': detail}
+    return data, result
+
+
+def check_subscription(sub_url=None):
+    args = [sys.executable, str(ROOT / 'scripts/subscription.py'), '--state', _state_file(),
+            'check', '--stdin', '--format', 'json']
+    payload = {}
+    if sub_url is not None and str(sub_url).strip():
+        args.append('--require-http')
+        payload['sub_url'] = str(sub_url).strip()
+    result = command(args, input_text=json.dumps(payload, ensure_ascii=False), timeout=45)
+    return _parse_subscription_result(result)
+
+
+def update_subscription():
+    args = [sys.executable, str(ROOT / 'scripts/subscription.py'), '--state', _state_file(),
+            'update', '--format', 'json']
+    result = command(args, timeout=90, termination_grace=30)
+    return _parse_subscription_result(result)
+
+
+def replace_subscription(sub_url, allow_exhausted=False):
+    args = [sys.executable, str(ROOT / 'scripts/subscription.py'), '--state', _state_file(),
+            'replace', '--stdin', '--require-http', '--format', 'json']
+    payload = {'sub_url': str(sub_url).strip(), 'allow_exhausted': bool(allow_exhausted)}
+    result = command(args, input_text=json.dumps(payload, ensure_ascii=False), timeout=90, termination_grace=30)
+    return _parse_subscription_result(result)
 
 
 def check_websites():

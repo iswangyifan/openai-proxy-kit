@@ -63,8 +63,8 @@ def capture(name):
 
 def check():
     try:
-        app.activate()
         if not hasattr(app, 'paintable'):
+            app.activate()
             app.paintable = gui.Gtk.WidgetPaintable.new(app.window)
             GLib.timeout_add(500, check)
             return False
@@ -86,14 +86,53 @@ def check():
         assert app.window.current_node.get_text() == '节点读取失败'
         assert '测试错误说明' in app.window.state_detail.get_text()
         assert app.window.repair_btn.get_visible(), '异常状态必须显示一键修复按钮'
-        app.window.apply_status(gui.query_status())
+        # 订阅流量已用尽时，仪表盘必须显示告警横幅与更换入口。
+        exhausted_sub = {
+            'schema': 1, 'ok': True, 'status': 'exhausted', 'checked_at': int(time.time()),
+            'summary': '订阅流量已用尽（已用 100 GB / 100 GB），请更换订阅',
+            'quota_text': '已用 100 GB / 100 GB（剩余 0 B）',
+            'usage_ratio': 1.0, 'node_count': 18, 'candidate_count': 18,
+        }
+        exhausted_status = dict(gui.query_status(), phase='on', running=True, installed=True,
+            disk_mode='rule', api_mode='rule', sys_proxy='manual', proxy_owned=True,
+            services={'mihomo': True, 'controller': True, 'guard': True},
+            nodes=['示例节点 A'], group_now='示例节点 A', api_available=True, subscription=exhausted_sub)
+        app.default_status_fn = gui.query_status
+        gui.query_status = lambda: exhausted_status
+        app.status = exhausted_status
+        app.window.apply_status(exhausted_status)
+        assert app.window.sub_alert_box.get_visible(), '订阅流量已用尽时仪表盘必须显示告警横幅'
+        assert '流量已用尽' in app.window.sub_alert_title.get_text()
+        GLib.timeout_add(350, capture_sub_exhausted)
+    except Exception as exc:
+        errors.append(exc)
+        app.quit()
+    return False
+
+
+def capture_sub_exhausted():
+    try:
+        capture('dashboard-sub-exhausted.png')
+        gui.query_status = app.default_status_fn
+        app.status = gui.query_status()
+        app.window.apply_status(app.status)
         assert not app.window.repair_btn.get_visible()
+        assert not app.window.sub_alert_box.get_visible()
+        GLib.timeout_add(300, capture_dashboard_off)
+    except Exception as exc:
+        errors.append(exc)
+        app.quit()
+    return False
+
+
+def capture_dashboard_off():
+    try:
         capture('dashboard.png')
         app.logs.add('操作', '离线桌面测试：启动失败反馈', 'ERROR')
         app.logs.add('mihomo', '离线桌面测试：日志内容示例')
         app.window.show_page('logs')
         app.window.follow_switch.set_active(False)
-        GLib.timeout_add(700, log_check)
+        GLib.timeout_add(500, log_check)
     except Exception as exc:
         errors.append(exc)
         app.quit()
@@ -120,6 +159,29 @@ def log_check():
         app.window.show_all_nodes.set_active(False)
         assert list(app.window.node_rows) == ['离线测试节点 A']
         assert '公开端点可达' in app.window.node_rows['离线测试节点 A'][1].get_text()
+        assert not app.window.nodes_sub_alert.get_visible()
+        # 全部节点检测失败时必须提示校验/更换订阅。
+        all_failed_cache = {'generation': 'fixture', 'results': {
+            '离线测试节点 A': {'ok': False, 'milliseconds': 0, 'checked_at': time.time()},
+            '很长的离线测试节点名称 / 中文与 English': {'ok': False, 'milliseconds': 0, 'checked_at': time.time()}}}
+        app.saved_nodes_cache = app.window.delay_cache
+        app.window.delay_cache = all_failed_cache
+        app.window._update_nodes(app.status)
+        assert app.window.nodes_sub_alert.get_visible(), '全部节点不可达时必须提示校验或更换订阅'
+        GLib.timeout_add(350, capture_nodes_all_failed)
+    except Exception as exc:
+        errors.append(exc)
+        app.quit()
+    return False
+
+
+def capture_nodes_all_failed():
+    try:
+        capture('nodes-all-failed.png')
+        status = app.status
+        app.window.delay_cache = app.saved_nodes_cache
+        app.window._update_nodes(status)
+        assert not app.window.nodes_sub_alert.get_visible()
         app.window.show_all_nodes.set_active(True)
         assert '检测失败' in app.window.node_rows['很长的离线测试节点名称 / 中文与 English'][1].get_text()
         app.window.apply_status(dict(status, node_check_generation='changed'))
@@ -181,15 +243,67 @@ def narrow_nodes():
         assert app.window.get_width() <= 820, '节点页不应撑破窄窗口'
         capture('nodes-narrow.png')
         app.window.set_default_size(1080, 740)
+        app.style.set_color_scheme(Adw.ColorScheme.FORCE_LIGHT)
         app.window.show_page('tools')
         assert app.window.subscription.get_text() == ''
+        assert app.window.subscription.get_sensitive()
+        assert app.window.configure_btn.get_visible()
+        assert app.window.check_sub_btn.get_visible()
         gui.ENV['INSTALL_HOME'] = 'offline-fixture'
-        app.window.apply_status(gui.query_status())
-        assert not app.window.subscription.get_sensitive()
-        assert app.window.configure_btn.get_child().get_last_child().get_text() == '升级内置控制器'
+        installed_status = dict(app.default_status_fn(), installed=True, subscription={
+            'schema': 1, 'ok': True, 'status': 'ok', 'checked_at': int(time.time()),
+            'summary': '订阅正常 · 剩余 82.4 GB / 100 GB · 到期 2027-01-20（剩余 23 天） · 18 个候选节点',
+            'quota_text': '已用 17.6 GB / 100 GB（剩余 82.4 GB）',
+            'usage_ratio': 0.176, 'node_count': 18, 'candidate_count': 18,
+        })
+        gui.query_status = lambda: installed_status
+        app.status = installed_status
+        app.window.apply_status(installed_status)
+        assert app.window.subscription.get_sensitive(), '已安装状态下必须允许输入新订阅以便校验和手动替换'
+        assert not app.window.configure_btn.get_visible()
+        assert app.window.check_sub_btn.get_visible()
+        assert app.window.refresh_sub_btn.get_visible()
+        assert app.window.replace_sub_btn.get_visible()
+        assert app.window.upgrade_btn.get_visible()
+        assert app.window.sub_status_box.get_visible()
+        assert app.window.sub_quota_bar.get_visible()
+        assert app.window.sub_status_pill.get_text() == '正常'
+        GLib.timeout_add(400, tools_installed_capture)
+    except Exception as exc:
+        errors.append(exc)
+        app.quit()
+    return False
+
+
+def tools_installed_capture():
+    try:
+        capture('tools-installed.png')
+        # 模拟预校验候选订阅（流量已用尽），不覆盖输入框。
+        preview = {'schema': 1, 'ok': True, 'status': 'exhausted', 'checked_at': int(time.time()),
+                   'summary': '订阅流量已用尽（已用 100 GB / 100 GB），请更换订阅', 'usage_ratio': 1.0}
+        def immediate_task(work, completed, title):
+            completed(work())
+        with patch.object(app, 'task', side_effect=immediate_task), \
+             patch.object(gui.runtime, 'check_subscription', return_value=(preview, Mock(returncode=2))) as chk:
+            app.window.subscription.set_text('https://example.invalid/candidate-sub')
+            app.window.check_sub_btn.emit('clicked')
+            chk.assert_called_once_with('https://example.invalid/candidate-sub')
+        assert app.window.sub_status_pill.get_text() == '流量已用尽'
+        assert app.window.subscription.get_text() == 'https://example.invalid/candidate-sub'
+        # 模拟替换成功：清空输入框并更新当前订阅状态。
+        replaced = {'schema': 1, 'ok': True, 'applied': True, 'status': 'ok', 'checked_at': int(time.time()),
+                    'summary': '订阅正常 · 剩余 95.0 GB / 100 GB · 12 个候选节点', 'usage_ratio': 0.05}
+        with patch.object(app, 'task', side_effect=immediate_task), \
+             patch.object(gui.runtime, 'replace_subscription', return_value=(replaced, Mock(returncode=0))) as rep, \
+             patch.object(gui, 'load_env', return_value={'INSTALL_HOME': 'offline-fixture'}), \
+             patch.object(gui.runtime, 'refresh_config'):
+            app.window.replace_sub_btn.emit('clicked')
+            rep.assert_called_once_with('https://example.invalid/candidate-sub', allow_exhausted=False)
+        assert app.window.subscription.get_text() == '', '替换成功后必须清空敏感订阅输入框'
+        assert app.window.sub_status_pill.get_text() == '正常'
         gui.ENV.clear()
         gui.runtime.refresh_config()
-        app.style.set_color_scheme(Adw.ColorScheme.FORCE_LIGHT)
+        gui.query_status = app.default_status_fn
         app.window.show_page('websites')
         app.window.website_switches['antigravity'].set_active(True)
         app.window.website_switches['github'].set_active(True)

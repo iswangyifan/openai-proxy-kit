@@ -170,6 +170,7 @@ gen_mihomo_config() {
     SUB_URL="$SUB_URL" MIHOMO_SECRET="$MIHOMO_SECRET" python3 "$SCRIPT_DIR/scripts/gen_config.py" \
         --out "$out_tmp" \
         --website-settings "$INSTALL_HOME/website-routing.json" --mode "$mode" \
+        --status-out "$INSTALL_HOME/subscription-status.json" \
         --mixed-port "$MIXED_PORT" --api-port "$API_PORT" --dns-port "$DNS_PORT" \
         --probe-port-base "$PROBE_PORT_BASE" --openai-group "$OPENAI_GROUP" \
         --max-nodes "$MAX_NODES" --mihomo-bin "$MIHOMO_BIN" \
@@ -504,8 +505,10 @@ main() {
         update)
             [ -f "$KIT_ENV" ] || die "未安装（找不到 $KIT_ENV）"
             # shellcheck disable=SC1090
+            local override_sub="${SUB_URL:-}"
             lock_kit
             load_kit_env || die "安装状态无效，请重新配置"
+            [ -n "$override_sub" ] && SUB_URL="$override_sub"
             [ -n "$SUB_URL" ] || die "kit.env 缺少 SUB_URL"
             local was_running=0
             systemctl --user is-active --quiet "$UNIT_MIHOMO" && was_running=1 || true
