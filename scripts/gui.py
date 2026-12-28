@@ -122,7 +122,7 @@ class MainWindow(Adw.ApplicationWindow):
         self.nav.connect('row-selected', lambda _n, row: self.stack.set_visible_child_name(
             self.pages[row.get_index()]) if row else None)
         self.tray_label = label('正在检测托盘支持', 'footer', True)
-        sidebar = box(brand, self.nav, box(self.tray_label, label('AI 访问 · 内网直连切换', 'footer'), spacing=8),
+        sidebar = box(brand, self.nav, box(self.tray_label, label('AI 访问 · 内网直连切换', 'footer', True), spacing=8),
                       spacing=28, css_classes=['sidebar'])
         sidebar.set_size_request(194, -1)
         return sidebar
@@ -216,7 +216,7 @@ class MainWindow(Adw.ApplicationWindow):
         grid.attach(node_card, 0, 0, 1, 1)
         grid.attach(apps, 1, 0, 1, 1)
         page.append(grid)
-        quick_copy = box(label('快捷操作与设置', 'section-title'),
+        quick_copy = box(label('快捷操作与设置', 'section-title', True),
                          label('随时调整订阅、启动器适配、运行链路诊断或查看实时日志。', 'detail', True), spacing=4)
         quick_copy.set_hexpand(True)
         quick_actions = box(
