@@ -195,9 +195,14 @@ class MainWindow(Adw.ApplicationWindow):
         self.overview_sub_detail = label('', 'detail', True)
         self.overview_sub_detail.set_visible(False)
         node_btn = button('管理节点', lambda *_: self.show_page('nodes'), 'go-next-symbolic')
+        node_btn.set_halign(Gtk.Align.START)
         self.overview_sub_btn = button('校验/更换订阅', self.open_subscription_settings, 'document-properties-symbolic')
-        node_actions = box(node_btn, self.overview_sub_btn, vertical=False, spacing=8)
-        node_actions.set_halign(Gtk.Align.START)
+        self.overview_sub_btn.set_halign(Gtk.Align.START)
+        node_actions = Gtk.FlowBox(column_spacing=8, row_spacing=8, homogeneous=False,
+                                   min_children_per_line=1, max_children_per_line=2,
+                                   selection_mode=Gtk.SelectionMode.NONE)
+        node_actions.append(node_btn)
+        node_actions.append(self.overview_sub_btn)
         node_card = card('当前节点', 'network-server-symbolic', self.current_node, self.node_detail,
                          self.overview_sub_detail, node_actions)
         node_card.set_spacing(10)
