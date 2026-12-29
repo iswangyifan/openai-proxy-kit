@@ -373,7 +373,9 @@ class Engine:
             if any(any(str(row.get('metadata', {}).get('host', '')).lower().rstrip('.') == domain or
                        str(row.get('metadata', {}).get('host', '')).lower().rstrip('.').endswith('.' + domain)
                        for domain in ('openai.com', 'chatgpt.com', 'oaistatic.com', 'oaiusercontent.com',
-                                      'cloudcode-pa.googleapis.com', 'antigravity.google'))
+                                      'cloudcode-pa.googleapis.com', 'daily-cloudcode-pa.googleapis.com',
+                                      'generativelanguage.googleapis.com', 'jetski-webchannel.googleapis.com',
+                                      'antigravity.google'))
                    for row in connections):
                 self.last_traffic = self.clock()
         except (OSError, ValueError, AttributeError):

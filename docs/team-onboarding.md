@@ -1,8 +1,8 @@
 # 新用户上手教程：从下载安装到日常使用
 
-适用于 **openai-proxy-kit 0.4.6、Ubuntu 24.04 / GNOME / amd64**。GNOME 是桌面环境，amd64 对应常见 Intel / AMD 64 位电脑。其他系统与桌面暂未验收。
+适用于 **openai-proxy-kit 0.4.7、Ubuntu 24.04 / GNOME / amd64**。GNOME 是桌面环境，amd64 对应常见 Intel / AMD 64 位电脑。其他系统与桌面暂未验收。
 
-本文以正式版 0.4.6 为例。0.4.6 起提供 Google Antigravity 地区校验、订阅流量/到期校验与界面手动替换，以及异常状态一键修复。
+本文以正式版 0.4.7 为例。0.4.7 在 0.4.6 的 Google Antigravity 地区校验、订阅流量校验与一键修复基础上，新增 Clash Meta 现代协议（Hysteria2 / AnyTLS）订阅兼容、信息占位节点自动过滤、新版 Antigravity 启动器扫描与完整子域名分流。
 
 第一次使用，请按第 1～6 步完成。已经完成配置、希望校验流量额度或更换订阅的用户，直接看[第 7 步](#第-7-步已有配置如何校验更新或更换订阅)。
 
@@ -28,7 +28,7 @@
 
 打开维护者提供的 [GitHub Releases](https://github.com/iswangyifan/openai-proxy-kit/releases/latest) 下载页面，下载以下两个文件到**同一个文件夹**：
 
-- `openai-proxy-kit_0.4.6_amd64.deb`：软件安装包。
+- `openai-proxy-kit_0.4.7_amd64.deb`：软件安装包。
 - `SHA256SUMS`：与本次安装包配套的校验文件。
 
 如果提供的是更新版本，后续命令中的文件名也要替换成实际版本。
@@ -56,7 +56,7 @@
 3. 在终端执行下面的检查命令：
 
    ```bash
-   ls -lh ./openai-proxy-kit_0.4.6_amd64.deb ./SHA256SUMS
+   ls -lh ./openai-proxy-kit_0.4.7_amd64.deb ./SHA256SUMS
    ```
 
 应该能看到两个文件的文件信息。如果提示“没有那个文件或目录”，先回到文件管理器确认保存位置，不要继续安装。
@@ -76,7 +76,7 @@ sha256sum --check --ignore-missing SHA256SUMS
 ### 2.3 执行安装
 
 ```bash
-sudo apt install ./openai-proxy-kit_0.4.6_amd64.deb
+sudo apt install ./openai-proxy-kit_0.4.7_amd64.deb
 ```
 
 1. 输入当前 Ubuntu 用户的 sudo 密码；输入时终端通常不显示字符，输入完按 Enter。

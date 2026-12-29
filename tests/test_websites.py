@@ -26,6 +26,13 @@ class WebsiteTests(unittest.TestCase):
             rules = websites.merge_rules(config, {'enabled': enabled}, 'Test')['rules']
             for domain, active in [('accounts.google.com', bool(enabled)),
                                    ('oauth2.googleapis.com', 'antigravity' in enabled),
+                                   ('lh3.googleusercontent.com', 'antigravity' in enabled),
+                                   ('generativelanguage.googleapis.com', 'antigravity' in enabled),
+                                   ('jetski-webchannel.googleapis.com', 'antigravity' in enabled),
+                                   ('storage.googleapis.com', 'antigravity' in enabled),
+                                   ('antigravity-hub-auto-updater-974169037036.us-central1.run.app', 'antigravity' in enabled),
+                                   ('antigravity-cli-auto-updater-974169037036.us-central1.run.app', 'antigravity' in enabled),
+                                   ('us-central1-apt.pkg.dev', 'antigravity' in enabled),
                                    ('youtube.com', 'youtube' in enabled)]:
                 prefix = f'DOMAIN-SUFFIX,{domain},'
                 self.assertEqual([r for r in rules if r.startswith(prefix)],

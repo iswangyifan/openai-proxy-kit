@@ -1,5 +1,13 @@
 # 变更记录
 
+## 0.4.7 — 订阅现代协议兼容、信息节点过滤与 Antigravity 分流补齐
+
+- 修复订阅拉取被机场按旧版 Clash 降级过滤现代协议节点的问题：将请求 `User-Agent` 更新为带版本号的 `clash.meta/1.19.33`；对含旧式 `flag=clash` 参数的订阅链接，自动探测去掉 `flag=clash` 后的返回并在获得更多合法 Clash YAML 有效节点时无缝升级（失败或非 YAML 时安全回退原响应）。
+- 候选池自动排除机场信息占位节点（`剩余流量`、`套餐到期`、`过滤掉N条线路` 等），不再占用 `OpenAI 自动选择` 候选位与探测端口，同时保留流量与到期提示解析。
+- 补齐 `antigravity` 分流预设的精确子域名（`lh3.googleusercontent.com`、`generativelanguage.googleapis.com`、`jetski-webchannel.googleapis.com`、`storage.googleapis.com`、自动更新 `run.app` 主机及 `us-central1-apt.pkg.dev`），仍不代理泛域名 `googleapis.com`。
+- 路由引擎活跃流量观察补入 `daily-cloudcode-pa.googleapis.com`、`generativelanguage.googleapis.com` 与 `jetski-webchannel.googleapis.com`，覆盖 Antigravity 主链路活跃状态下的快速故障切换判定。
+- 桌面启动器扫描识别新版官方包 `antigravity-app.desktop` 并对扫描候选去重。
+
 ## 0.4.6 — Google Antigravity 地区识别与节点联动筛选
 
 - 启用 Google Antigravity 预设时，路由引擎在校验 OpenAI 公开端点的同时校验 Google 侧 GeoIP 判定地区（按节点缓存 30 分钟），自动排除被 Google 判为中国/香港等不支持地区的节点，避免自动切到“送中”节点导致 Antigravity 返回 HTTP 400。

@@ -148,6 +148,97 @@ class SubscriptionTests(unittest.TestCase):
         )
         self.assertEqual(header_wins['status'], 'ok')
 
+    def test_info_nodes_excluded_from_candidates_while_keeping_hints(self):
+        now = 1800000000
+        mixed_yaml = yaml.safe_dump({
+            'proxies': [
+                {'name': '剩余流量：207 GB', 'type': 'vmess', 'server': '192.0.2.1', 'port': 443},
+                {'name': '套餐到期：长期有效', 'type': 'vmess', 'server': '192.0.2.2', 'port': 443},
+                {'name': '过滤掉14条线路', 'type': 'vmess', 'server': '192.0.2.3', 'port': 443},
+                {'name': '日本JP-HY2', 'type': 'hysteria2', 'server': '192.0.2.4', 'port': 443, 'password': 'x'},
+                {'name': '新加坡SG-A', 'type': 'anytls', 'server': '192.0.2.5', 'port': 443, 'password': 'y'},
+            ],
+        }, allow_unicode=True)
+        report, proxies, openai_names = subscription.evaluate_subscription(mixed_yaml, userinfo=None, now=now)
+        self.assertEqual(len(proxies), 5)
+        self.assertEqual(openai_names, ['日本JP-HY2', '新加坡SG-A'])
+        self.assertEqual(report['candidate_count'], 2)
+        self.assertEqual(report['node_count'], 5)
+        self.assertEqual(report['hints']['traffic_text'], '剩余流量 207 GB')
+        self.assertEqual(report['hints']['expire_label'], '长期有效')
+
+    def test_fetch_auto_upgrades_legacy_flag_clash_and_falls_back_safely(self):
+        self.assertRegex(subscription.USER_AGENT, r'^clash\.meta/\d+\.\d+')
+        legacy_yaml = yaml.safe_dump({
+            'proxies': [
+                {'name': '剩余流量：207 GB', 'type': 'vmess', 'server': '192.0.2.1', 'port': 443},
+                {'name': '过滤掉14条线路', 'type': 'vmess', 'server': '192.0.2.2', 'port': 443},
+                {'name': '印度-优化', 'type': 'vmess', 'server': '192.0.2.3', 'port': 443},
+            ],
+        }, allow_unicode=True)
+        full_yaml = yaml.safe_dump({
+            'proxies': [
+                {'name': '剩余流量：207 GB', 'type': 'vmess', 'server': '192.0.2.1', 'port': 443},
+                {'name': '日本JP-HY2', 'type': 'hysteria2', 'server': '192.0.2.4', 'port': 443, 'password': 'x'},
+                {'name': '新加坡SG-HY2', 'type': 'hysteria2', 'server': '192.0.2.5', 'port': 443, 'password': 'y'},
+                {'name': '印度-优化', 'type': 'vmess', 'server': '192.0.2.3', 'port': 443},
+            ],
+        }, allow_unicode=True)
+        seen_paths = []
+
+        class Handler(BaseHTTPRequestHandler):
+            def do_GET(self):
+                seen_paths.append(self.path)
+                if self.path.startswith('/upgrade'):
+                    body = legacy_yaml if 'flag=clash' in self.path else full_yaml
+                    self.send_response(200)
+                    self.send_header('Subscription-Userinfo', 'upload=1; download=2; total=1000')
+                    self.end_headers()
+                    self.wfile.write(body.encode('utf-8'))
+                elif self.path.startswith('/base64_without_flag'):
+                    body = legacy_yaml if 'flag=clash' in self.path else 'dm1lc3M6Ly9ub3QteWFtbA=='
+                    self.send_response(200)
+                    self.end_headers()
+                    self.wfile.write(body.encode('utf-8'))
+                elif self.path.startswith('/err_without_flag'):
+                    if 'flag=clash' in self.path:
+                        self.send_response(200)
+                        self.end_headers()
+                        self.wfile.write(legacy_yaml.encode('utf-8'))
+                    else:
+                        self.send_response(400)
+                        self.end_headers()
+                else:
+                    self.send_response(404)
+                    self.end_headers()
+
+            def log_message(self, *_):
+                pass
+
+        server = ThreadingHTTPServer(('127.0.0.1', 0), Handler)
+        worker = threading.Thread(target=server.serve_forever, daemon=True)
+        worker.start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(worker.join, timeout=5)
+        self.addCleanup(server.shutdown)
+        base = f'http://127.0.0.1:{server.server_port}'
+
+        upgraded = subscription.fetch_subscription_data(
+            f'{base}/upgrade?token=SYNTHETIC&flag=clash', require_http=True,
+        )
+        self.assertIn('日本JP-HY2', upgraded['text'])
+        self.assertIn('/upgrade?token=SYNTHETIC', seen_paths)
+
+        fallback_b64 = subscription.fetch_subscription_data(
+            f'{base}/base64_without_flag?token=SYNTHETIC&flag=clash', require_http=True,
+        )
+        self.assertIn('印度-优化', fallback_b64['text'])
+
+        fallback_err = subscription.fetch_subscription_data(
+            f'{base}/err_without_flag?token=SYNTHETIC&flag=clash', require_http=True,
+        )
+        self.assertIn('印度-优化', fallback_err['text'])
+
     def test_fetch_bypasses_dead_proxy_reads_header_gzip_and_redacts_errors(self):
         seen_headers = []
 

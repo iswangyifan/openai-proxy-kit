@@ -30,11 +30,18 @@ import websites
 
 MAX_BYTES = 8 * 1024 * 1024
 STATUS_MAX_BYTES = 65536
-USER_AGENT = 'clash.meta/mihomo'
+USER_AGENT = 'clash.meta/1.19.33'
 LOW_BYTES_THRESHOLD = 1024 ** 3
 LOW_RATIO_THRESHOLD = 0.05
 EXPIRING_SOON_SECONDS = 3 * 86400
 STATUS_FILENAME = 'subscription-status.json'
+INFO_NODE_PATTERN = re.compile(
+    r'(?:剩余流量|可用流量|流量(?:已)?(?:用尽|用完|耗尽|清零)|无可用流量|配额(?:已)?(?:用尽|用完)|'
+    r'过期时间|到期时间|套餐到期|过期日期|(?:订阅|套餐|账号|会员)已(?:到期|过期)|'
+    r'过滤掉\s*\d+\s*条线路|traffic\s*(?:remaining|exhausted|used\s*up)|'
+    r'expire\s*(?:date|time)?\s*[:：=]|(?:subscription|plan|account)\s+expired)',
+    re.I,
+)
 
 
 class SubscriptionError(RuntimeError):
@@ -212,31 +219,67 @@ def validate_source(source, require_http=False):
     return source, 'file'
 
 
+def _is_info_node(name):
+    return isinstance(name, str) and bool(INFO_NODE_PATTERN.search(name.strip()))
+
+
+def _strip_legacy_clash_flag(url):
+    parsed = urllib.parse.urlsplit(url)
+    if not parsed.query:
+        return None
+    pairs = urllib.parse.parse_qsl(parsed.query, keep_blank_values=True)
+    kept = [(k, v) for k, v in pairs if not (k.lower() == 'flag' and v.lower() == 'clash')]
+    if len(kept) == len(pairs):
+        return None
+    query = urllib.parse.urlencode(kept)
+    return urllib.parse.urlunsplit((parsed.scheme, parsed.netloc, parsed.path, query, parsed.fragment))
+
+
+def _count_yaml_proxies(text):
+    stripped = text.lstrip()
+    if not re.search(r'(?m)^proxies\s*:', stripped):
+        return None
+    try:
+        data = yaml.safe_load(stripped)
+    except yaml.YAMLError:
+        return None
+    proxies = data.get('proxies') if isinstance(data, dict) else None
+    if not isinstance(proxies, list):
+        return None
+    valid = [p for p in proxies if isinstance(p, dict) and p.get('name')]
+    real = [p for p in valid if not _is_info_node(str(p.get('name', '')))]
+    return len(real)
+
+
+def _http_fetch_raw(source, timeout=30):
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    request = urllib.request.Request(
+        source,
+        headers={
+            'User-Agent': USER_AGENT,
+            'Accept': 'application/x-yaml, text/yaml, text/plain, */*',
+        },
+    )
+    with opener.open(request, timeout=timeout) as response:
+        http_status = getattr(response, 'status', None) or response.getcode()
+        payload = _read_bounded(response, MAX_BYTES)
+        encoding = response.headers.get('Content-Encoding', '') or ''
+        text = _decode_payload(payload, encoding)
+        userinfo = parse_userinfo(response.headers.get('Subscription-Userinfo'))
+        return {
+            'text': text,
+            'userinfo': userinfo,
+            'http_status': http_status,
+            'source_kind': 'url',
+        }
+
+
 def fetch_subscription_data(source, timeout=30, require_http=False):
     """直连拉取订阅内容与元数据（绕过可能失效的本机代理，不输出订阅 URL）。"""
     source, kind = validate_source(source, require_http=require_http)
     if kind == 'url':
-        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
-        request = urllib.request.Request(
-            source,
-            headers={
-                'User-Agent': USER_AGENT,
-                'Accept': 'application/x-yaml, text/yaml, text/plain, */*',
-            },
-        )
         try:
-            with opener.open(request, timeout=timeout) as response:
-                http_status = getattr(response, 'status', None) or response.getcode()
-                payload = _read_bounded(response, MAX_BYTES)
-                encoding = response.headers.get('Content-Encoding', '') or ''
-                text = _decode_payload(payload, encoding)
-                userinfo = parse_userinfo(response.headers.get('Subscription-Userinfo'))
-                return {
-                    'text': text,
-                    'userinfo': userinfo,
-                    'http_status': http_status,
-                    'source_kind': 'url',
-                }
+            primary = _http_fetch_raw(source, timeout=timeout)
         except SubscriptionError:
             raise
         except urllib.error.HTTPError as exc:
@@ -252,6 +295,21 @@ def fetch_subscription_data(source, timeout=30, require_http=False):
             raise SubscriptionError('error', message, http_status=code) from None
         except (OSError, ValueError):
             raise SubscriptionError('error', '订阅拉取失败，请检查地址、网络或证书') from None
+
+        # 部分机场在 URL 含 flag=clash 时会按老 Clash 过滤掉 hysteria2 / anytls 等现代协议节点；
+        # 仅在去掉 flag=clash 后同样返回合法 Clash YAML 且有效节点更多时自动升级，失败则无缝保留原响应。
+        upgraded_url = _strip_legacy_clash_flag(source)
+        if upgraded_url:
+            primary_count = _count_yaml_proxies(primary['text'])
+            if primary_count is not None:
+                try:
+                    alt = _http_fetch_raw(upgraded_url, timeout=min(timeout, 15))
+                    alt_count = _count_yaml_proxies(alt['text'])
+                    if alt_count is not None and alt_count > primary_count:
+                        return alt
+                except (SubscriptionError, urllib.error.HTTPError, OSError, ValueError):
+                    pass
+        return primary
 
     path = Path(source).expanduser()
     if not path.is_file():
@@ -308,14 +366,16 @@ def extract_and_clean_proxies(text, max_nodes=60, openai_filter=None):
         cleaned = cleaned[:max_nodes]
 
     names = [p['name'] for p in cleaned]
+    real_names = [n for n in names if not _is_info_node(n)]
+    candidate_pool = real_names if real_names else list(names)
     if openai_filter:
         try:
             pattern = re.compile(openai_filter)
         except re.error as exc:
             raise SubscriptionError('invalid', f'OPENAI_FILTER 正则无效：{exc}') from None
-        openai_names = [n for n in names if pattern.search(n)]
+        openai_names = [n for n in candidate_pool if pattern.search(n)]
     else:
-        openai_names = list(names)
+        openai_names = list(candidate_pool)
     if not openai_names:
         raise SubscriptionError('invalid', '过滤后 OpenAI 组候选节点为空，请检查筛选规则或更换订阅')
     return cleaned, openai_names, truncated

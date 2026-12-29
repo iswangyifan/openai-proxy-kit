@@ -290,6 +290,13 @@ class RouteTests(unittest.TestCase):
         engine.observe_traffic()
         self.assertEqual(engine.last_traffic, 0)
 
+    def test_antigravity_daily_endpoint_counts_as_active_traffic(self):
+        engine, api, clock, _ = self.engine()
+        clock.now = 1234
+        api.connections = [{'metadata': {'host': 'daily-cloudcode-pa.googleapis.com'}}]
+        engine.observe_traffic()
+        self.assertEqual(engine.last_traffic, 1234)
+
     def test_map_is_private_and_tied_to_full_configuration(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / 'map.json'

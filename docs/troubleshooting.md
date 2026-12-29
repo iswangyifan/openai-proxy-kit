@@ -26,6 +26,7 @@ gsettings set org.gnome.system.proxy mode none
 1. 打开控制台「工具与设置」→「订阅与代理配置」，输入框留空点击「校验订阅」，核对剩余流量与到期时间（校验直连拉取，不受失效代理影响）。
 2. 若已用尽或到期，在输入框粘贴新的 Clash YAML 订阅地址：可先点「校验订阅」预检额度与节点数，再点「替换订阅」原子切换（自动通过 `mihomo -t` 校验并保留原有端口、密钥和代理网站规则，失败时回滚原配置）。
 3. 命令行同样支持：`openai-proxy-kit subscription check --format text`、`SUB_URL=... openai-proxy-kit subscription replace --format text` 或 `openai-proxy-kit diagnose`。
+4. 若历史订阅链接带有 `&flag=clash` 且机场按老版 Clash 过滤掉了 `hysteria2` / `anytls` 等线路，0.4.7 起使用带版本号的 `clash.meta/1.19.33` UA 并自动探测去掉 `flag=clash` 后的完整 Clash YAML（同时过滤掉「剩余流量 / 套餐到期 / 过滤掉N条线路」等信息占位节点），升级后点一次「更新当前订阅」即可恢复完整节点列表。
 
 ## 提示核心运行模式为 global / 需要检查
 

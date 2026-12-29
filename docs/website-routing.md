@@ -28,8 +28,9 @@ Google Antigravity 预设默认关闭，覆盖以下域名及其子域。
 | 用途 | 域名 |
 | --- | --- |
 | 官网与应用 | `antigravity.google`、`antigravity.google.com` |
-| Google 登录、地区核验与资源 | `accounts.google.com`、`policies.google.com`、`oauth2.googleapis.com`、`openidconnect.googleapis.com`、`www.gstatic.com`、`ssl.gstatic.com` |
-| 代码助手 | `cloudcode-pa.googleapis.com`、`daily-cloudcode-pa.googleapis.com`、`businessaicode.googleapis.com`、`clientaicode.googleapis.com`、`aicode.googleapis.com` |
+| Google 登录、地区核验与资源 | `accounts.google.com`、`policies.google.com`、`oauth2.googleapis.com`、`openidconnect.googleapis.com`、`www.gstatic.com`、`ssl.gstatic.com`、`lh3.googleusercontent.com`、`storage.googleapis.com` |
+| 代码助手、流式通道与模型接口 | `cloudcode-pa.googleapis.com`、`daily-cloudcode-pa.googleapis.com`、`businessaicode.googleapis.com`、`clientaicode.googleapis.com`、`aicode.googleapis.com`、`generativelanguage.googleapis.com`、`jetski-webchannel.googleapis.com` |
+| 自动更新与 APT 源 | `antigravity-hub-auto-updater-974169037036.us-central1.run.app`、`antigravity-cli-auto-updater-974169037036.us-central1.run.app`、`us-central1-apt.pkg.dev` |
 
 Antigravity 和 YouTube 共用 `accounts.google.com`。只要其中一个开关打开，登录域名就走当前节点。自定义直连规则仍优先。规则按域名匹配，其他应用访问同一域名也会受影响。
 
@@ -62,7 +63,7 @@ YouTube 预设包含 `youtube.com`、`youtu.be`、`youtube-nocookie.com`、`goog
 
 ### Antigravity 启动器设置
 
-首次配置可以启用“应用启动器适配”。已安装预览版 deb 的用户可运行 `bash /usr/lib/openai-proxy-kit/install.sh desktop`，选择 `antigravity.desktop`，再完全退出并从应用菜单重新打开。启动器会保留登录回调所需的 URL 参数。浏览器也需要使用系统代理。
+首次配置可以启用“应用启动器适配”。已安装 deb 的用户可运行 `bash /usr/lib/openai-proxy-kit/install.sh desktop`，选择 `antigravity-app.desktop`（旧版为 `antigravity.desktop`），再完全退出并从应用菜单重新打开。启动器会保留登录回调所需的 URL 参数。浏览器也需要使用系统代理。
 
 在“代理节点 → 高级管理”中查看新连接的域名和代理链，确认登录或代码助手请求命中当前节点。公开端点检测只读取登录配置。要验证账号、企业 SSO 或模型权限，请在客户端完成对应操作。
 

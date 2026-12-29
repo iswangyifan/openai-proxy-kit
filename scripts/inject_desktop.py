@@ -293,6 +293,26 @@ def do_enable(args, user_apps: Path, backup_dir: Path, manifest: dict) -> int:
     return count
 
 
+def scan_candidates(sys_apps: Path, user_apps: Path) -> list[Path]:
+    known = ["antigravity-app.desktop", "antigravity.desktop", "antigravity-url-handler.desktop",
+             "code.desktop", "code_code.desktop", "chatgpt.desktop",
+             "com.microsoft.VSCode.desktop", "com.microsoft.VSCode.UrlHandler.desktop"]
+    results = []
+    seen = set()
+    for name in known:
+        for cand in (sys_apps / name, user_apps / name):
+            if cand.is_file() and cand not in seen:
+                seen.add(cand)
+                results.append(cand)
+    extra = [p for p in sys_apps.glob("*.desktop")
+             if re.search(r"(?i)(antigravity|chatgpt|vscode|cursor|codex)", p.name)]
+    for p in sorted(set(extra)):
+        if p not in seen:
+            seen.add(p)
+            results.append(p)
+    return results
+
+
 def main():
     ap = argparse.ArgumentParser(description="openai-proxy-kit 桌面启动器代理注入器")
     ap.add_argument("action", choices=["inject", "restore", "scan", "enable", "disable"])
@@ -324,17 +344,8 @@ def main():
 
     if args.action == "scan":
         print("常见候选（/usr/share/applications 下含 Exec 的）:")
-        known = ["antigravity.desktop", "antigravity-url-handler.desktop", "code.desktop", "code_code.desktop", "chatgpt.desktop",
-                 "com.microsoft.VSCode.desktop", "com.microsoft.VSCode.UrlHandler.desktop"]
-        sys_apps = Path("/usr/share/applications")
-        for name in known:
-            for cand in (sys_apps / name, user_apps / name):
-                if cand.is_file():
-                    print(f"  {cand}")
-        extra = [p for p in sys_apps.glob("*.desktop")
-                 if re.search(r"(?i)(chatgpt|vscode|cursor|codex)", p.name)]
-        for p in sorted(set(extra)):
-            print(f"  {p}")
+        for cand in scan_candidates(Path("/usr/share/applications"), user_apps):
+            print(f"  {cand}")
         return
 
     if not args.desktop_file:

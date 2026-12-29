@@ -40,6 +40,20 @@ class InjectDesktopTests(unittest.TestCase):
             self.assertFalse(target.exists())
             self.assertEqual(source.read_text(), original)
 
+    def test_scan_discovers_antigravity_app_without_duplicates(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            sys_apps, user_apps = root / 'sys', root / 'user'
+            sys_apps.mkdir()
+            user_apps.mkdir()
+            ag_app = sys_apps / 'antigravity-app.desktop'
+            ag_app.write_text('[Desktop Entry]\nExec=/opt/Antigravity/antigravity-app %U\n'
+                              'MimeType=x-scheme-handler/antigravity;\n')
+            extra = sys_apps / 'custom-antigravity-beta.desktop'
+            extra.write_text('[Desktop Entry]\nExec=/opt/Antigravity/beta\n')
+            found = inject_desktop.scan_candidates(sys_apps, user_apps)
+            self.assertEqual(found, [ag_app, extra])
+
     def test_active_legacy_upgrade_preserves_ownership_and_exact_restore(self):
         for mode in ('in_place', 'override', 'generated'):
             with self.subTest(mode=mode), tempfile.TemporaryDirectory() as tmp:
